@@ -1,0 +1,75 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: 构建并自测（macOS，Apple 芯片）
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 查看工具链
+        run: |
+          sw_vers
+          swiftc --version
+          cmake --version | head -1
+
+      - name: 构建（第一次会下载并编译 whisper.cpp）
+        run: ./build.sh
+
+      - name: 自测（不联网的部分：构建机在海外，访问 B 站和歌词网站不稳定）
+        run: build/BiliLyrics.app/Contents/MacOS/BiliLyrics --selftest --offline
+
+      - name: 打包
+        run: |
+          mkdir -p dist
+          ditto build/BiliLyrics.app "dist/B站桌面字幕.app"
+          ditto -c -k --sequesterRsrc --keepParent "dist/B站桌面字幕.app" \
+            "dist/Bili-Listen-${GITHUB_REF_NAME}-macOS-Apple-Silicon.zip"
+          ls -la dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Bili-Listen-macOS-Apple-Silicon
+          path: dist/*.zip
+          if-no-files-found: error
+
+  release:
+    name: 发布到 Releases
+    # 只有推送 v 开头的标签时才发布
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: docs/release-notes
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: Bili-Listen-macOS-Apple-Silicon
+          path: dist
+
+      - name: 创建 Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        # 有对应的说明文件（docs/release-notes/<标签>.md）就用它，否则自动生成
+        run: |
+          if [ -f "docs/release-notes/${TAG}.md" ]; then
+            gh release create "$TAG" dist/*.zip --title "B站桌面字幕 ${TAG}（Bili Listen）" --notes-file "docs/release-notes/${TAG}.md"
+          else
+            gh release create "$TAG" dist/*.zip --title "B站桌面字幕 ${TAG}（Bili Listen）" --generate-notes
+          fi

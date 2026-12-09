@@ -1,0 +1,14 @@
+# 构建产物
+build/
+dist/
+
+# 构建时自动下载的第三方源码（whisper.cpp）和本地的便携工具
+third_party/
+toolchain/
+
+# 本地测试报告和日志
+test/history/
+*.log
+
+# macOS
+.DS_Store
