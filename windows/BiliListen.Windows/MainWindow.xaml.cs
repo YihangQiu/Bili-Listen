@@ -64,12 +64,7 @@ public partial class MainWindow : Window
         _playerFrames.Add(frame);
         frame.WebMessageReceived += Frame_WebMessageReceived;
         frame.FrameCreated += CoreWebView2_FrameCreated;
-        frame.Destroyed += (_, _) =>
-        {
-            frame.WebMessageReceived -= Frame_WebMessageReceived;
-            frame.FrameCreated -= CoreWebView2_FrameCreated;
-            _playerFrames.Remove(frame);
-        };
+        frame.Destroyed += (_, _) => _playerFrames.Remove(frame);
     }
 
     private void Frame_WebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
