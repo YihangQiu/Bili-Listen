@@ -1,0 +1,26 @@
+# Windows 试用版
+
+Windows 试用版是独立的 WPF + WebView2 客户端，暂不替换 macOS 版本。
+
+当前试用原型可以在应用窗口中打开 B 站，并将网页播放器自身显示的字幕复制到置顶悬浮窗口。需要在 B 站播放器内开启字幕；没有 B 站字幕的视频暂时不会生成字幕。
+
+尚未移植的能力包括歌曲歌词匹配、本机 Whisper 语音识别、设置迁移、开机启动和代理直连。悬浮字幕目前定位在主显示器底部。
+
+## 试用
+
+从 GitHub Actions 的 `Windows preview` 工作流下载 `Bili-Listen-Windows-x64` artifact，解压后运行 `BiliListen.Windows.exe`。首次运行需要安装或更新 Microsoft Edge WebView2 Runtime；应用内的 B 站登录数据保存在当前 Windows 用户的 WebView2 配置目录中。
+
+试用时在 B 站播放有字幕的视频，并在播放器中开启字幕。字幕会显示在桌面底部；关闭应用会同时关闭悬浮字幕窗。
+
+## 开发构建
+
+需要 Windows、.NET 10 SDK 和 Microsoft Edge WebView2 Runtime：
+
+```powershell
+dotnet publish windows/BiliListen.Windows/BiliListen.Windows.csproj `
+  --configuration Release `
+  --runtime win-x64 `
+  --self-contained true `
+  -p:PublishSingleFile=true `
+  --output publish
+```

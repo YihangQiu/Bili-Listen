@@ -1,0 +1,35 @@
+name: Windows preview
+
+on:
+  push:
+    branches: [main, "windows-preview/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Windows preview
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Publish self-contained app
+        run: dotnet publish windows/BiliListen.Windows/BiliListen.Windows.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableWindowsTargeting=true --output publish
+
+      - name: Package preview
+        shell: pwsh
+        run: Compress-Archive -Path publish/* -DestinationPath Bili-Listen-Windows-x64.zip
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Bili-Listen-Windows-x64
+          path: Bili-Listen-Windows-x64.zip
+          if-no-files-found: error

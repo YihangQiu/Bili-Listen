@@ -1,0 +1,30 @@
+<Window x:Class="BiliListen.Windows.SubtitleOverlay"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="1100"
+        Height="120"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Topmost="True"
+        IsHitTestVisible="False"
+        SourceInitialized="Window_SourceInitialized">
+  <Grid Background="Transparent">
+    <TextBlock x:Name="SubtitleText"
+               HorizontalAlignment="Center"
+               VerticalAlignment="Center"
+               TextAlignment="Center"
+               TextWrapping="Wrap"
+               FontFamily="Microsoft YaHei UI"
+               FontSize="34"
+               FontWeight="SemiBold"
+               Foreground="White">
+      <TextBlock.Effect>
+        <DropShadowEffect Color="Black" BlurRadius="5" ShadowDepth="2" />
+      </TextBlock.Effect>
+    </TextBlock>
+  </Grid>
+</Window>
