@@ -375,16 +375,43 @@ internal sealed class SongLyricsService
 
         var leftArtist = Normalize(left.Artist);
         var rightArtist = Normalize(right.Artist);
-        if (leftArtist.Length == 0 || rightArtist.Length == 0)
-        {
-            if (leftArtist != rightArtist)
-                return false;
-        }
-        else if (leftArtist != rightArtist && !ShareKnownAlias(leftArtist, rightArtist))
+        var closeDuration = left.Duration > 0 && right.Duration > 0 &&
+            Math.Abs(left.Duration - right.Duration) <= 10;
+        if (!closeDuration)
+            return leftArtist == rightArtist && (left.Duration <= 0 || right.Duration <= 0);
+
+        if (leftArtist == rightArtist || ShareKnownAlias(leftArtist, rightArtist))
+            return true;
+        return HasMatchingLyricsAndTiming(left.Lines, right.Lines);
+    }
+
+    private static bool HasMatchingLyricsAndTiming(
+        IReadOnlyList<TimedLyric> left, IReadOnlyList<TimedLyric> right)
+    {
+        var a = left.Select(line => (Time: line.Start, Text: Normalize(line.Text)))
+            .Where(line => line.Text.Length >= 2).ToArray();
+        var b = right.Select(line => (Time: line.Start, Text: Normalize(line.Text)))
+            .Where(line => line.Text.Length >= 2).ToArray();
+        if (Math.Min(a.Length, b.Length) < 5)
             return false;
 
-        return left.Duration <= 0 || right.Duration <= 0 ||
-            Math.Abs(left.Duration - right.Duration) <= 10;
+        var matched = 0;
+        var j = 0;
+        foreach (var line in a)
+        {
+            while (j < b.Length &&
+                (b[j].Time < line.Time - 2.5 || b[j].Text != line.Text))
+                j++;
+            if (j == b.Length)
+                break;
+            if (Math.Abs(b[j].Time - line.Time) <= 2.5)
+            {
+                matched++;
+                j++;
+            }
+        }
+
+        return matched >= Math.Min(6, Math.Ceiling(Math.Min(a.Length, b.Length) * 0.7));
     }
 
     private static string ToSimplifiedChinese(string value) => MapChinese(value, 0x02000000, "zh-CN");

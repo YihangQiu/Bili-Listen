@@ -79,6 +79,18 @@ Require(SongLyricsService.ArtistSimilarity("周杰伦", "Jay Chou") == 1,
     "known Chinese and English artist names should be treated as aliases");
 Require(SongLyricsService.ArtistSimilarity("王力宏", "Wang Li-Hong") == 1,
     "alternate romanizations of Wang Leehom should match the Chinese name");
+var commonTimedLyrics = Enumerable.Range(0, 8)
+    .Select(index => new TimedLyric(index * 20, $"lyric line {index}"))
+    .ToArray();
+var genericRomanizationRecords = new[]
+{
+    new LyricMatch("我们的歌", "Unknown Romanization A", "Album One", 247, 0.92, commonTimedLyrics),
+    new LyricMatch("我们的歌", "Unknown Romanization B", "Album Two", 246, 0.91, commonTimedLyrics),
+    new LyricMatch("我们的歌", "Different Singer", "Cover", 246, 0.90,
+        Enumerable.Range(0, 8).Select(index => new TimedLyric(index * 20, $"different lyric {index}")).ToArray())
+};
+Require(SongLyricsService.CollapseEquivalentCandidates(genericRomanizationRecords, 246).Count == 2,
+    "matching synced lyrics and timing should collapse unknown artist romanizations without merging a different cover");
 if (OperatingSystem.IsWindows())
 {
     Require(SongLyricsService.Normalize("周傑倫") == SongLyricsService.Normalize("周杰伦"),
