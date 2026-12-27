@@ -6,7 +6,26 @@
 | --- | --- |
 | ![听歌时的桌面字幕](docs/images/lyrics.jpg) | ![讲解类视频的字幕和功能菜单](docs/images/captions.jpg) |
 
-> 目前**只在 Mac（Apple 芯片，macOS 15）上测试过**。Windows、Linux 和 Intel 芯片的 Mac 还没有适配，欢迎一起完善（见[参与完善](#参与完善)）。
+> 原版目前主要面向 Mac。此 fork 另有一个**Windows x64 试用版**，尚未达到正式版质量；首次安装和更新方式见下方 [Windows 试用版](#windows-试用版)。
+
+## Windows 试用版
+
+这是 `YourSonnet18/Bili-Listen` fork 中独立开发的 Windows 原型，不是上游 macOS 应用的 Windows 移植版。只支持 Windows x64，使用 WPF 和 Microsoft Edge WebView2 打开 B 站。原型仍在测试中，功能和稳定性可能与 macOS 版不同。
+
+### 首次安装
+
+1. 从 [Windows Preview Release](https://github.com/YourSonnet18/Bili-Listen/releases/tag/windows-preview-v0.1.0) 下载 `Bili-Listen-Windows-x64-full.zip`。
+2. 将 ZIP 解压到一个固定文件夹（例如「下载」以外的位置），不要只运行 ZIP 里的文件。
+3. 运行 `BiliListen.Windows.exe`。首次启动需要安装 Microsoft Edge WebView2 Runtime；若系统提示安装，请按提示完成后重开程序。
+4. 在程序窗口里登录 B 站并播放视频。登录状态会保存在该 Windows 用户的 WebView2 数据目录中。
+
+### 更新
+
+1. 先完全退出 Bili-Listen。
+2. 从同一个 [Release 页面](https://github.com/YourSonnet18/Bili-Listen/releases/tag/windows-preview-v0.1.0)下载 `BiliListen.Windows.exe` 更新文件。
+3. 把它复制到首次安装时解压的完整程序文件夹，确认覆盖旧 EXE；不要单独运行更新包里的 EXE。其他运行文件和 B 站登录数据都会保留。
+
+Windows 试用版的已知限制和详细操作见 [Windows 试用说明](docs/WINDOWS-PREVIEW.md)。如遇问题，请提供错误弹窗文字或 Windows「可靠性监视器」中的崩溃信息，并说明你下载的是完整安装包还是 EXE 更新包。
 
 ## 为什么做这个
 
@@ -25,7 +44,7 @@
 
 ## 下载安装（推荐，不用懂编程）
 
-**系统要求**：Apple 芯片的 Mac（M1 / M2 / M3 / M4），macOS 13 或更新版本（实际只在 macOS 15 上测试过）。
+**macOS 系统要求**：Apple 芯片的 Mac（M1 / M2 / M3 / M4），macOS 13 或更新版本（实际只在 macOS 15 上测试过）。Windows 用户请使用上面的独立试用版说明。
 
 1. 打开 [Releases 页面](https://github.com/YihangQiu/Bili-Listen/releases/latest)，下载名字像 `Bili-Listen-vX.Y.Z-macos-Apple-Silicon.zip` 的文件。
 2. 解压，把「B站桌面字幕」拖进「应用程序」文件夹。
