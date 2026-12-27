@@ -44,6 +44,20 @@ Require(distinctLyricCandidates.Count == 2,
     "different lyric records for the same recording and known artist aliases should collapse to one candidate");
 Require(distinctLyricCandidates[0] == duplicateLyricRecords[0],
     "the highest-ranked lyric record should represent the collapsed recording");
+var wangLeehomRecords = new[]
+{
+    new LyricMatch("我们的歌", "Lee-Hom Wang", "大马 Music Man 纪念精选辑", 247, 0.92, []),
+    new LyricMatch("我们的歌", "Wang Lee-Hom", "改变自己", 246, 0.92, []),
+    new LyricMatch("我们的歌", "Wang Li-Hong", "大马Music Man 纪念精选辑", 248, 0.92, []),
+    new LyricMatch("我们的歌", "Wang Li-Hong", "改变自己", 246, 0.92, []),
+    new LyricMatch("我们的歌", "王一只", "我们的歌", 193, 0.47, [])
+};
+var wangLeehomCandidates = SongLyricsService.CollapseEquivalentCandidates(wangLeehomRecords, 246);
+Require(wangLeehomCandidates.Count == 2,
+    "Lee-Hom Wang romanization variants should collapse while a different singer remains selectable");
+Require(SongLyricsService.ChooseAutomaticMatch(
+        wangLeehomCandidates, SongLyricsService.ParseTrackQuery("我们的歌"), 246) == wangLeehomCandidates[0],
+    "a clear duration match should automatically choose the matching recording in the example");
 
 var artistQuery = SongLyricsService.ParseTrackQuery("【歌手甲】晴天");
 var rightArtistScore = SongLyricsService.ScoreCandidate("晴天", "歌手甲", 240, artistQuery, 240);
@@ -63,6 +77,8 @@ Require(SongLyricsService.ChooseAutomaticMatch(
     "a clearly closer duration should automatically resolve same-title candidates without artist hints");
 Require(SongLyricsService.ArtistSimilarity("周杰伦", "Jay Chou") == 1,
     "known Chinese and English artist names should be treated as aliases");
+Require(SongLyricsService.ArtistSimilarity("王力宏", "Wang Li-Hong") == 1,
+    "alternate romanizations of Wang Leehom should match the Chinese name");
 if (OperatingSystem.IsWindows())
 {
     Require(SongLyricsService.Normalize("周傑倫") == SongLyricsService.Normalize("周杰伦"),

@@ -55,7 +55,7 @@ internal sealed class SongLyricsService
         ["毛不易", "Mao Buyi"],
         ["五月天", "Mayday"],
         ["许嵩", "Vae"],
-        ["王力宏", "Leehom Wang"],
+        ["王力宏", "Leehom Wang", "Lee-Hom Wang", "Wang Lee-Hom", "Wang Li-Hong", "Wang Leehom", "Li-Hong Wang"],
         ["陶喆", "David Tao"],
         ["莫文蔚", "Karen Mok", "Mavis Fan"],
         ["苏打绿", "Sodagreen"]
