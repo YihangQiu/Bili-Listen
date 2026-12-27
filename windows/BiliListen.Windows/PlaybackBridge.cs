@@ -74,6 +74,54 @@ internal static class PlaybackBridge
             return '';
           }
 
+          function getCaptionControls() {
+            const closeSwitch = document.querySelector('.bpx-player-ctrl-subtitle-close-switch');
+            if (!closeSwitch) return null;
+            const options = Array.from(document.querySelectorAll(
+              '.bpx-player-ctrl-subtitle-major .bpx-player-ctrl-subtitle-language-item'
+            ));
+            return { closeSwitch, options };
+          }
+
+          function setSubtitleEnabled(enabled) {
+            const controls = getCaptionControls();
+            if (!controls) return false;
+            const isEnabled = !controls.closeSwitch.classList.contains('bpx-state-active');
+            if (isEnabled === enabled) return true;
+            if (!enabled) {
+              controls.closeSwitch.click();
+              return true;
+            }
+
+            const chineseOptions = controls.options.filter(option => {
+              const language = option.dataset.lan || '';
+              const label = option.innerText || option.textContent || '';
+              return /^(ai-)?zh(?:-|$)/i.test(language) || /中文/.test(label);
+            });
+            const option = chineseOptions.find(item => /^ai-zh(?:-|$)/i.test(item.dataset.lan || '')) ||
+              chineseOptions[0] || controls.options[0];
+            if (!option) return false;
+            option.click();
+            return true;
+          }
+
+          window.__biliListenSetSubtitleEnabled = setSubtitleEnabled;
+
+          let autoCaptionUrl = '';
+          function ensureCaptionsEnabled() {
+            if (autoCaptionUrl === location.href) return;
+            const controls = getCaptionControls();
+            if (!controls) return;
+
+            const isEnabled = !controls.closeSwitch.classList.contains('bpx-state-active');
+            if (isEnabled) {
+              autoCaptionUrl = location.href;
+              return;
+            }
+            if (controls.options.length > 0 && setSubtitleEnabled(true))
+              autoCaptionUrl = location.href;
+          }
+
           let previous = '';
           let userMuted = false;
           let currentUrl = location.href;
@@ -92,6 +140,7 @@ internal static class PlaybackBridge
               userMuted = false;
             }
 
+            ensureCaptionsEnabled();
             const video = getVideo();
             if (video && !userMuted) {
               video.muted = false;
@@ -101,6 +150,13 @@ internal static class PlaybackBridge
               url: location.href,
               title: document.title || 'B站',
               subtitle: getSubtitle(video),
+              subtitleEnabled: (() => {
+                const controls = getCaptionControls();
+                return controls
+                  ? !controls.closeSwitch.classList.contains('bpx-state-active')
+                  : null;
+              })(),
+              subtitleAvailable: (getCaptionControls()?.options.length || 0) > 0,
               noVideo: !video,
               time: video?.currentTime || 0,
               duration: Number.isFinite(video?.duration) ? video.duration : 0,

@@ -16,6 +16,7 @@ public partial class MainWindow : Window
 
     private readonly SubtitleOverlay _overlay = new();
     private readonly SongLyricsService _lyricsService = new();
+    private readonly HashSet<CoreWebView2Frame> _playerFrames = [];
     private bool _browserReady;
     private bool _muted = true;
     private string _activeTrackKey = "";
@@ -41,7 +42,7 @@ public partial class MainWindow : Window
             Browser.CoreWebView2.NavigationStarting += CoreWebView2_NavigationStarting;
             await Browser.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(PlaybackBridge.Source);
             _browserReady = true;
-            StatusText.Text = "浏览器已就绪。若视频有 B 站字幕，请在播放器中开启字幕。";
+            StatusText.Text = "浏览器已就绪。有可用字幕时会自动开启。";
             NavigateTo(AddressBox.Text);
         }
         catch (Exception ex)
@@ -60,8 +61,15 @@ public partial class MainWindow : Window
 
     private void AttachFrame(CoreWebView2Frame frame)
     {
+        _playerFrames.Add(frame);
         frame.WebMessageReceived += Frame_WebMessageReceived;
         frame.FrameCreated += CoreWebView2_FrameCreated;
+        frame.Destroyed += (_, _) =>
+        {
+            frame.WebMessageReceived -= Frame_WebMessageReceived;
+            frame.FrameCreated -= CoreWebView2_FrameCreated;
+            _playerFrames.Remove(frame);
+        };
     }
 
     private void Frame_WebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
@@ -103,14 +111,7 @@ public partial class MainWindow : Window
                 _overlay.SetTrackInfo(state.Title);
             UpdateLyricsForTrack(state);
             UpdatePlaybackStatus();
-            var line = state.Subtitle;
-            if (string.IsNullOrWhiteSpace(line) &&
-                GetTrackKey(state.Url, state.Title) == _activeTrackKey)
-                line = FindLyricLine(state.Time);
-            if (string.IsNullOrWhiteSpace(line))
-                _overlay.HideSubtitle();
-            else
-                _overlay.SetSubtitle(line);
+            UpdateOverlaySubtitle(state);
         }
         catch (JsonException)
         {
@@ -153,6 +154,9 @@ public partial class MainWindow : Window
                     ? match.Title
                     : $"{match.Title} - {match.Artist}";
                 _overlay.SetTrackInfo(_overlayTrackInfo);
+                await SetNativeSubtitlesEnabledAsync(false);
+                if (_latestState is { } state && GetTrackKey(state.Url, state.Title) == trackKey)
+                    UpdateOverlaySubtitle(state);
             }
             UpdatePlaybackStatus();
         }
@@ -193,11 +197,41 @@ public partial class MainWindow : Window
         }
     }
 
+    private void UpdateOverlaySubtitle(PlaybackState state)
+    {
+        var isMatchedTrack = _lyrics.Count > 0 &&
+            GetTrackKey(state.Url, state.Title) == _activeTrackKey;
+        var line = isMatchedTrack ? FindLyricLine(state.Time) : state.Subtitle;
+        if (string.IsNullOrWhiteSpace(line))
+            _overlay.HideSubtitle();
+        else
+            _overlay.SetSubtitle(line);
+    }
+
+    private async Task SetNativeSubtitlesEnabledAsync(bool enabled)
+    {
+        if (!_browserReady)
+            return;
+
+        var script = $"window.__biliListenSetSubtitleEnabled?.({enabled.ToString().ToLowerInvariant()})";
+        await Browser.CoreWebView2.ExecuteScriptAsync(script);
+        foreach (var frame in _playerFrames.ToArray())
+            await frame.ExecuteScriptAsync(script);
+    }
+
     private void UpdatePlaybackStatus()
     {
         if (_latestState is not { } state)
             return;
-        var suffix = string.IsNullOrEmpty(_lyricStatus) ? "" : $"  ·  {_lyricStatus}";
+        var captionStatus = state.SubtitleEnabled switch
+        {
+            true => "B 站字幕已开启",
+            false when state.SubtitleAvailable => "B 站字幕已关闭",
+            _ => ""
+        };
+        var details = new[] { captionStatus, _lyricStatus }
+            .Where(detail => !string.IsNullOrEmpty(detail));
+        var suffix = string.Concat(details.Select(detail => $"  ·  {detail}"));
         StatusText.Text = $"{(state.Paused ? "已暂停" : "正在播放")}  {state.Title}  {FormatTime(state.Time)} / {FormatTime(state.Duration)}{suffix}";
     }
 
@@ -368,6 +402,8 @@ public partial class MainWindow : Window
         public string Title { get; set; } = "";
         public string Url { get; set; } = "";
         public string Subtitle { get; set; } = "";
+        public bool? SubtitleEnabled { get; set; }
+        public bool SubtitleAvailable { get; set; }
         public double Time { get; set; }
         public double Duration { get; set; }
         public bool Paused { get; set; }
