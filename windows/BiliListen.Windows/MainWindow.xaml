@@ -19,6 +19,14 @@
                   Click="ReloadButton_Click" />
           <Button x:Name="MuteButton" Content="读取声音状态…" Padding="12,5" Margin="0,0,8,0"
                   IsEnabled="False" Click="MuteButton_Click" />
+          <Button Content="字幕 -" Padding="10,5" Margin="0,0,4,0"
+                  Click="SmallerSubtitle_Click" />
+          <Button Content="字幕 +" Padding="10,5" Margin="0,0,4,0"
+                  Click="LargerSubtitle_Click" />
+          <Button x:Name="SubtitleColorButton" Content="字幕颜色" Padding="10,5" Margin="0,0,4,0"
+                  Click="SubtitleColor_Click" />
+          <Button x:Name="SubtitleBackgroundButton" Content="隐藏底色" Padding="10,5"
+                  Click="SubtitleBackground_Click" />
         </StackPanel>
         <Button DockPanel.Dock="Right" Content="打开" Padding="14,5" Margin="8,0,0,0"
                 Click="NavigateButton_Click" />

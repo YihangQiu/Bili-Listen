@@ -8,9 +8,9 @@ Windows 试用版是独立的 WPF + WebView2 客户端，暂不替换 macOS 版�
 
 ## 试用
 
-从 GitHub Actions 的 `Windows preview` 工作流下载 `Bili-Listen-Windows-x64` artifact，解压后运行 `BiliListen.Windows.exe`。首次运行需要安装或更新 Microsoft Edge WebView2 Runtime；应用内的 B 站登录数据保存在当前 Windows 用户的 WebView2 配置目录中。
+从 GitHub Actions 的 `Windows preview` 工作流下载 `Bili-Listen-Windows-x64` artifact。只需解压一次下载的 artifact，然后直接运行其中的 `BiliListen.Windows.exe`。首次运行需要安装或更新 Microsoft Edge WebView2 Runtime；应用内的 B 站登录数据保存在当前 Windows 用户的 WebView2 配置目录中。
 
-试用时在 B 站播放有字幕的视频，并在播放器中开启字幕。字幕会显示在桌面底部；拖动字幕右侧把手可以移动位置；如需静音，可点主窗口的「静音」。关闭应用会同时关闭悬浮字幕窗。
+试用时在 B 站播放有字幕的视频，并在播放器中开启字幕。字幕会显示在桌面底部；拖动字幕右侧把手可以移动位置。主窗口的「字幕 - / 字幕 +」调整字号，「字幕颜色」循环切换白/黄/青色，「隐藏底色 / 显示底色」切换半透明黑底；字号、颜色和底色默认值为每次启动的高对比度设置。如需静音，可点主窗口的「静音」。关闭应用会同时关闭悬浮字幕窗。
 
 ## 开发构建
 

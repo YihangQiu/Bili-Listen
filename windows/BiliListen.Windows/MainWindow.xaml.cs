@@ -231,6 +231,24 @@ public partial class MainWindow : Window
 
     private void NavigateButton_Click(object sender, RoutedEventArgs e) => NavigateTo(AddressBox.Text);
 
+    private void SmallerSubtitle_Click(object sender, RoutedEventArgs e) => _overlay.AdjustSubtitleSize(-4);
+
+    private void LargerSubtitle_Click(object sender, RoutedEventArgs e) => _overlay.AdjustSubtitleSize(4);
+
+    private void SubtitleColor_Click(object sender, RoutedEventArgs e)
+    {
+        _overlay.CycleSubtitleColor();
+        SubtitleColorButton.Content = "换字幕颜色";
+    }
+
+    private void SubtitleBackground_Click(object sender, RoutedEventArgs e)
+    {
+        _overlay.ToggleSubtitleBackground();
+        SubtitleBackgroundButton.Content = SubtitleBackgroundButton.Content.ToString() == "隐藏底色"
+            ? "显示底色"
+            : "隐藏底色";
+    }
+
     private async void MuteButton_Click(object sender, RoutedEventArgs e)
     {
         if (!_browserReady)

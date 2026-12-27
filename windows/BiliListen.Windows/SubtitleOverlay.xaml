@@ -12,20 +12,28 @@
         Topmost="True"
         SourceInitialized="Window_SourceInitialized">
   <Grid Background="Transparent">
-    <TextBlock x:Name="SubtitleText"
-               IsHitTestVisible="False"
-               HorizontalAlignment="Center"
-               VerticalAlignment="Center"
-               TextAlignment="Center"
-               TextWrapping="Wrap"
-               FontFamily="Microsoft YaHei UI"
-               FontSize="34"
-               FontWeight="SemiBold"
-               Foreground="White">
-      <TextBlock.Effect>
-        <DropShadowEffect Color="Black" BlurRadius="5" ShadowDepth="2" />
-      </TextBlock.Effect>
-    </TextBlock>
+    <Border x:Name="CaptionBackground"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            MaxWidth="1020"
+            Padding="18,8"
+            Background="#C9000000"
+            CornerRadius="10">
+      <TextBlock x:Name="SubtitleText"
+                 IsHitTestVisible="False"
+                 HorizontalAlignment="Center"
+                 VerticalAlignment="Center"
+                 TextAlignment="Center"
+                 TextWrapping="Wrap"
+                 FontFamily="Microsoft YaHei UI"
+                 FontSize="36"
+                 FontWeight="Bold"
+                 Foreground="White">
+        <TextBlock.Effect>
+          <DropShadowEffect Color="Black" BlurRadius="9" ShadowDepth="2" />
+        </TextBlock.Effect>
+      </TextBlock>
+    </Border>
     <Border x:Name="DragHandle"
             Width="30"
             Height="30"

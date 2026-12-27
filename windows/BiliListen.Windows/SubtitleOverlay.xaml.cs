@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Input;
+using System.Windows.Media;
 
 namespace BiliListen.Windows;
 
@@ -14,7 +15,15 @@ public partial class SubtitleOverlay : Window
     private const int WmNcHitTest = 0x0084;
     private static readonly IntPtr HtClient = new(1);
     private static readonly IntPtr HtTransparent = new(-1);
+    private static readonly Brush[] SubtitleColors =
+    [
+        Brushes.White,
+        Brushes.Yellow,
+        Brushes.Cyan
+    ];
     private HwndSource? _source;
+    private int _colorIndex;
+    private bool _showBackground = true;
 
     public SubtitleOverlay()
     {
@@ -30,6 +39,26 @@ public partial class SubtitleOverlay : Window
     }
 
     public void HideSubtitle() => Hide();
+
+    public void AdjustSubtitleSize(double delta)
+    {
+        SubtitleText.FontSize = Math.Clamp(SubtitleText.FontSize + delta, 24, 64);
+    }
+
+    public void CycleSubtitleColor()
+    {
+        _colorIndex = (_colorIndex + 1) % SubtitleColors.Length;
+        SubtitleText.Foreground = SubtitleColors[_colorIndex];
+    }
+
+    public void ToggleSubtitleBackground()
+    {
+        _showBackground = !_showBackground;
+        CaptionBackground.Background = _showBackground
+            ? new SolidColorBrush(Color.FromArgb(201, 0, 0, 0))
+            : Brushes.Transparent;
+        CaptionBackground.Padding = _showBackground ? new Thickness(18, 8, 18, 8) : new Thickness(0);
+    }
 
     private void PositionAtBottom()
     {
