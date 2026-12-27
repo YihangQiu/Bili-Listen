@@ -27,6 +27,8 @@
                   Click="SubtitleColor_Click" />
           <Button x:Name="SubtitleBackgroundButton" Content="隐藏底色" Padding="10,5"
                   Click="SubtitleBackground_Click" />
+          <Button x:Name="CompactModeButton" Content="小窗模式" Padding="10,5" Margin="4,0,0,0"
+                  Click="CompactMode_Click" />
         </StackPanel>
         <Button DockPanel.Dock="Right" Content="打开" Padding="14,5" Margin="8,0,0,0"
                 Click="NavigateButton_Click" />

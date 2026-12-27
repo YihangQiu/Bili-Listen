@@ -23,6 +23,7 @@ public partial class MainWindow : Window
     private IReadOnlyList<TimedLyric> _lyrics = [];
     private CancellationTokenSource? _lyricsSearchCancellation;
     private PlaybackState? _latestState;
+    private string _overlayTrackInfo = "";
 
     public MainWindow()
     {
@@ -73,6 +74,8 @@ public partial class MainWindow : Window
             var state = JsonSerializer.Deserialize<PlaybackState>(message, JsonOptions);
             if (state is null)
                 return;
+            if (state.NoVideo && _latestState is not null)
+                return;
 
             _muted = state.Muted;
             MuteButton.IsEnabled = !state.NoVideo;
@@ -86,6 +89,8 @@ public partial class MainWindow : Window
                 _activeTrackKey = "";
                 _lyrics = [];
                 _lyricStatus = "";
+                _overlayTrackInfo = "";
+                _overlay.SetTrackInfo("");
                 _lyricsSearchCancellation?.Cancel();
                 _lyricsSearchCancellation?.Dispose();
                 _lyricsSearchCancellation = null;
@@ -94,6 +99,8 @@ public partial class MainWindow : Window
             }
 
             _latestState = state;
+            if (string.IsNullOrWhiteSpace(_overlayTrackInfo))
+                _overlay.SetTrackInfo(state.Title);
             UpdateLyricsForTrack(state);
             UpdatePlaybackStatus();
             var line = state.Subtitle;
@@ -122,6 +129,8 @@ public partial class MainWindow : Window
         _activeTrackKey = trackKey;
         _lyrics = [];
         _lyricStatus = "正在匹配歌词…";
+        _overlayTrackInfo = state.Title;
+        _overlay.SetTrackInfo(_overlayTrackInfo);
         _lyricsSearchCancellation?.Cancel();
         _lyricsSearchCancellation?.Dispose();
         _lyricsSearchCancellation = new CancellationTokenSource();
@@ -132,12 +141,19 @@ public partial class MainWindow : Window
     {
         try
         {
-            var lyrics = await _lyricsService.FindLyricsAsync(title, duration, cancellationToken);
+            var match = await _lyricsService.FindLyricsAsync(title, duration, cancellationToken);
             if (cancellationToken.IsCancellationRequested || trackKey != _activeTrackKey)
                 return;
 
-            _lyrics = lyrics;
-            _lyricStatus = lyrics.Count > 0 ? "已匹配 LRCLIB 歌词" : "未找到同步歌词";
+            _lyrics = match?.Lines ?? [];
+            _lyricStatus = match is null ? "未找到同步歌词" : "已匹配 LRCLIB 歌词";
+            if (match is not null)
+            {
+                _overlayTrackInfo = string.IsNullOrWhiteSpace(match.Artist)
+                    ? match.Title
+                    : $"{match.Title} - {match.Artist}";
+                _overlay.SetTrackInfo(_overlayTrackInfo);
+            }
             UpdatePlaybackStatus();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -148,6 +164,14 @@ public partial class MainWindow : Window
             if (trackKey == _activeTrackKey)
             {
                 _lyricStatus = "歌词源暂不可用";
+                UpdatePlaybackStatus();
+            }
+        }
+        catch (TimeoutException ex)
+        {
+            if (trackKey == _activeTrackKey)
+            {
+                _lyricStatus = ex.Message;
                 UpdatePlaybackStatus();
             }
         }
@@ -226,6 +250,14 @@ public partial class MainWindow : Window
     private void CoreWebView2_NavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
     {
         _overlay.HideSubtitle();
+        _latestState = null;
+        _activeTrackKey = "";
+        _lyrics = [];
+        _lyricStatus = "";
+        _overlayTrackInfo = "";
+        _lyricsSearchCancellation?.Cancel();
+        _lyricsSearchCancellation?.Dispose();
+        _lyricsSearchCancellation = null;
         AddressBox.Text = e.Uri;
     }
 
@@ -247,6 +279,14 @@ public partial class MainWindow : Window
         SubtitleBackgroundButton.Content = SubtitleBackgroundButton.Content.ToString() == "隐藏底色"
             ? "显示底色"
             : "隐藏底色";
+    }
+
+    private void CompactMode_Click(object sender, RoutedEventArgs e)
+    {
+        _overlay.ToggleCompactMode();
+        CompactModeButton.Content = CompactModeButton.Content.ToString() == "小窗模式"
+            ? "恢复字幕窗"
+            : "小窗模式";
     }
 
     private async void MuteButton_Click(object sender, RoutedEventArgs e)

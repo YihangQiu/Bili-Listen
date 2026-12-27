@@ -20,12 +20,15 @@ internal sealed class SongLyricsService
         @"\s+-\s+|[—–|丨_]+",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
-    public async Task<IReadOnlyList<TimedLyric>> FindLyricsAsync(
+    public async Task<LyricMatch?> FindLyricsAsync(
         string pageTitle, double videoDuration, CancellationToken cancellationToken)
     {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(25));
+        var searchToken = timeout.Token;
         var title = TitleSuffix.Replace(pageTitle, "").Trim();
         if (title.Length is < 2 or > 160)
-            return [];
+            return null;
 
         var titleOptions = TitleSeparator.Split(title)
             .Select(part => part.Trim())
@@ -35,58 +38,73 @@ internal sealed class SongLyricsService
             .Take(4)
             .ToArray();
         var normalizedTitles = titleOptions.Select(Normalize).ToArray();
-        var matches = new List<(int TitleScore, double DurationDelta, string Lyrics)>();
+        var matches = new List<(int TitleScore, double DurationDelta, string Title, string Artist, string Lyrics)>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var searchTerm in titleOptions)
+        try
         {
-            var query = Uri.EscapeDataString(searchTerm);
-            using var response = await Client.GetAsync(
-                $"https://lrclib.net/api/search?q={query}",
-                HttpCompletionOption.ResponseHeadersRead,
-                cancellationToken);
-            response.EnsureSuccessStatusCode();
-
-            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-            using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
-            if (document.RootElement.ValueKind != JsonValueKind.Array)
-                continue;
-
-            foreach (var item in document.RootElement.EnumerateArray())
+            foreach (var searchTerm in titleOptions)
             {
-                var candidateTitle = GetString(item, "trackName");
-                var syncedLyrics = GetString(item, "syncedLyrics");
-                if (string.IsNullOrWhiteSpace(candidateTitle) || string.IsNullOrWhiteSpace(syncedLyrics))
+                var query = Uri.EscapeDataString(searchTerm);
+                using var response = await Client.GetAsync(
+                    $"https://lrclib.net/api/search?q={query}",
+                    HttpCompletionOption.ResponseHeadersRead,
+                    searchToken);
+                response.EnsureSuccessStatusCode();
+
+                await using var stream = await response.Content.ReadAsStreamAsync(searchToken);
+                using var document = await JsonDocument.ParseAsync(stream, cancellationToken: searchToken);
+                if (document.RootElement.ValueKind != JsonValueKind.Array)
                     continue;
 
-                var normalizedCandidate = Normalize(candidateTitle);
-                var titleScore = normalizedTitles.Any(candidate => normalizedCandidate == candidate) ? 2 :
-                    normalizedTitles.Any(candidate =>
-                        normalizedCandidate.Contains(candidate, StringComparison.Ordinal) ||
-                        candidate.Contains(normalizedCandidate, StringComparison.Ordinal)) ? 1 : 0;
-                if (titleScore == 0)
-                    continue;
+                foreach (var item in document.RootElement.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.Object)
+                        continue;
 
-                var candidateDuration = GetDouble(item, "duration");
-                var durationDelta = videoDuration > 0 && candidateDuration > 0
-                    ? Math.Abs(videoDuration - candidateDuration)
-                    : 0;
-                if (durationDelta > 60)
-                    continue;
+                    var candidateTitle = GetString(item, "trackName");
+                    var artist = GetString(item, "artistName");
+                    var syncedLyrics = GetString(item, "syncedLyrics");
+                    if (string.IsNullOrWhiteSpace(candidateTitle) || string.IsNullOrWhiteSpace(syncedLyrics))
+                        continue;
 
-                var key = $"{normalizedCandidate}:{candidateDuration}:{syncedLyrics}";
-                if (seen.Add(key))
-                    matches.Add((titleScore, durationDelta, syncedLyrics));
+                    var normalizedCandidate = Normalize(candidateTitle);
+                    var titleScore = normalizedTitles.Any(candidate => normalizedCandidate == candidate) ? 2 :
+                        normalizedTitles.Any(candidate =>
+                            normalizedCandidate.Contains(candidate, StringComparison.Ordinal) ||
+                            candidate.Contains(normalizedCandidate, StringComparison.Ordinal)) ? 1 : 0;
+                    if (titleScore == 0)
+                        continue;
+
+                    var candidateDuration = GetDouble(item, "duration");
+                    var durationDelta = videoDuration > 0 && candidateDuration > 0
+                        ? Math.Abs(videoDuration - candidateDuration)
+                        : 0;
+                    if (durationDelta > 60)
+                        continue;
+
+                    var key = $"{normalizedCandidate}:{candidateDuration}:{syncedLyrics}";
+                    if (seen.Add(key))
+                        matches.Add((titleScore, durationDelta, candidateTitle, artist, syncedLyrics));
+                }
+
+                if (matches.Any(match => match.TitleScore == 2 && match.DurationDelta <= 5))
+                    break;
             }
-
-            if (matches.Any(match => match.TitleScore == 2 && match.DurationDelta <= 5))
-                break;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException("歌词搜索超过 25 秒，已停止本次匹配。");
         }
 
         var best = matches
             .OrderByDescending(match => match.TitleScore)
             .ThenBy(match => match.DurationDelta)
             .FirstOrDefault();
-        return best.Lyrics is null ? [] : ParseLrc(best.Lyrics);
+        if (best.Lyrics is null)
+            return null;
+
+        var lines = ParseLrc(best.Lyrics);
+        return lines.Count == 0 ? null : new LyricMatch(best.Title, best.Artist, lines);
     }
 
     internal static IReadOnlyList<TimedLyric> ParseLrc(string text)
@@ -144,3 +162,4 @@ internal sealed class SongLyricsService
 }
 
 internal sealed record TimedLyric(double Start, string Text);
+internal sealed record LyricMatch(string Title, string Artist, IReadOnlyList<TimedLyric> Lines);
