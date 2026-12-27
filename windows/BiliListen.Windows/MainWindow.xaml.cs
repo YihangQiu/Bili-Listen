@@ -112,11 +112,7 @@ public partial class MainWindow : Window
         try
         {
             var result = await Browser.CoreWebView2.ExecuteScriptAsync(
-                "(() => { const videos = [...document.querySelectorAll('video')]; " +
-                "const video = videos.find(v => !v.paused) || videos[0]; " +
-                "if (!video) return null; video.muted = !video.muted; " +
-                "if (!video.muted && video.volume === 0) video.volume = 0.5; " +
-                "return video.muted; })()");
+                "window.__biliListenToggleMute ? window.__biliListenToggleMute() : null");
             if (bool.TryParse(result, out var muted))
             {
                 _muted = muted;

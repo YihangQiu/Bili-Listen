@@ -75,8 +75,28 @@ internal static class PlaybackBridge
           }
 
           let previous = '';
-          function sendState() {
+          let userMuted = false;
+          let currentUrl = location.href;
+
+          window.__biliListenToggleMute = function () {
             const video = getVideo();
+            if (!video) return null;
+            video.muted = !video.muted;
+            userMuted = video.muted;
+            return video.muted;
+          };
+
+          function sendState() {
+            if (location.href !== currentUrl) {
+              currentUrl = location.href;
+              userMuted = false;
+            }
+
+            const video = getVideo();
+            if (video && !userMuted) {
+              video.muted = false;
+              if (video.volume === 0) video.volume = 0.5;
+            }
             const state = {
               title: document.title || 'B站',
               subtitle: getSubtitle(video),
