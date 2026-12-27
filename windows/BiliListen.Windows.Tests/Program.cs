@@ -85,12 +85,16 @@ var commonTimedLyrics = Enumerable.Range(0, 8)
 var genericRomanizationRecords = new[]
 {
     new LyricMatch("我们的歌", "Unknown Romanization A", "Album One", 247, 0.92, commonTimedLyrics),
-    new LyricMatch("我们的歌", "Unknown Romanization B", "Album Two", 246, 0.91, commonTimedLyrics),
-    new LyricMatch("我们的歌", "Different Singer", "Cover", 246, 0.90,
+    new LyricMatch("我们的歌", "Unknown Romanization B", "Album Two", 246, 0.91,
+        commonTimedLyrics.Select((line, index) =>
+            new TimedLyric(line.Start + 3, index % 2 == 0
+                ? line.Text.Replace("line", "lines", StringComparison.Ordinal)
+                : $"{line.Text}!")).ToArray()),
+    new LyricMatch("我们的歌", "Different Singer", "Cover", 247, 0.90,
         Enumerable.Range(0, 8).Select(index => new TimedLyric(index * 20, $"different lyric {index}")).ToArray())
 };
 Require(SongLyricsService.CollapseEquivalentCandidates(genericRomanizationRecords, 246).Count == 2,
-    "matching synced lyrics and timing should collapse unknown artist romanizations without merging a different cover");
+    "fuzzy lyric alignment should collapse romanization variants with shifted timestamps but preserve a different cover");
 if (OperatingSystem.IsWindows())
 {
     Require(SongLyricsService.Normalize("周傑倫") == SongLyricsService.Normalize("周杰伦"),
@@ -98,6 +102,23 @@ if (OperatingSystem.IsWindows())
     Require(SongLyricsService.ParseTrackQuery("周傑倫 - 晴天").SearchTerms
             .Contains("周杰伦 晴天", StringComparer.Ordinal),
         "Windows search should include simplified query variants for traditional Chinese titles");
+    var traditionalLyrics = new[]
+    {
+        "風在吹", "雨落在窗前", "我還記得那一天", "你說過的誓言", "街燈慢慢熄滅", "夢回到從前"
+    };
+    var simplifiedLyrics = new[]
+    {
+        "风在吹", "雨落在窗前", "我还记得那一天", "你说过的誓言", "街灯慢慢熄灭", "梦回到从前"
+    };
+    var scriptVariantCandidates = new[]
+    {
+        new LyricMatch("我们的歌", "Artist A", "", 247, 0.9,
+            traditionalLyrics.Select((text, index) => new TimedLyric(index * 30, text)).ToArray()),
+        new LyricMatch("我们的歌", "Artist B", "", 246, 0.9,
+            simplifiedLyrics.Select((text, index) => new TimedLyric(index * 30 + 1, text)).ToArray())
+    };
+    Require(SongLyricsService.CollapseEquivalentCandidates(scriptVariantCandidates, 246).Count == 1,
+        "traditional and simplified lyric text should identify the same recording without Bilibili captions");
 }
 
 Console.WriteLine("Song lyric parser checks passed.");

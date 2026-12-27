@@ -395,24 +395,100 @@ internal sealed class SongLyricsService
         if (Math.Min(a.Length, b.Length) < 5)
             return false;
 
-        var matched = 0;
-        var j = 0;
-        foreach (var line in a)
+        var scores = new double[a.Length + 1, b.Length + 1];
+        var directions = new byte[a.Length + 1, b.Length + 1];
+        for (var i = 1; i <= a.Length; i++)
         {
-            while (j < b.Length &&
-                (b[j].Time < line.Time - 2.5 || b[j].Text != line.Text))
-                j++;
-            if (j == b.Length)
-                break;
-            if (Math.Abs(b[j].Time - line.Time) <= 2.5)
+            for (var j = 1; j <= b.Length; j++)
             {
-                matched++;
-                j++;
+                if (scores[i - 1, j] >= scores[i, j - 1])
+                {
+                    scores[i, j] = scores[i - 1, j];
+                    directions[i, j] = 1;
+                }
+                else
+                {
+                    scores[i, j] = scores[i, j - 1];
+                    directions[i, j] = 2;
+                }
+
+                var lineSimilarity = TextSimilarity(a[i - 1].Text, b[j - 1].Text);
+                if (lineSimilarity >= 0.62 &&
+                    scores[i - 1, j - 1] + lineSimilarity >= scores[i, j])
+                {
+                    scores[i, j] = scores[i - 1, j - 1] + lineSimilarity;
+                    directions[i, j] = 3;
+                }
             }
         }
 
-        return matched >= Math.Min(6, Math.Ceiling(Math.Min(a.Length, b.Length) * 0.7));
+        var aligned = new List<(double LeftTime, double RightTime)>();
+        var row = a.Length;
+        var column = b.Length;
+        while (row > 0 && column > 0)
+        {
+            switch (directions[row, column])
+            {
+                case 3:
+                    aligned.Add((a[row - 1].Time, b[column - 1].Time));
+                    row--;
+                    column--;
+                    break;
+                case 1:
+                    row--;
+                    break;
+                default:
+                    column--;
+                    break;
+            }
+        }
+
+        var requiredLines = Math.Min(6, Math.Ceiling(Math.Min(a.Length, b.Length) * 0.65));
+        if (aligned.Count < requiredLines ||
+            scores[a.Length, b.Length] / Math.Max(a.Length, b.Length) < 0.65)
+            return false;
+
+        var offsets = aligned.Select(pair => pair.RightTime - pair.LeftTime).Order().ToArray();
+        var medianOffset = Median(offsets);
+        if (Math.Abs(medianOffset) > 20)
+            return false;
+
+        var closeTimings = offsets.Count(offset => Math.Abs(offset - medianOffset) <= 5);
+        return closeTimings >= Math.Ceiling(aligned.Count * 0.75);
     }
+
+    private static double TextSimilarity(string left, string right)
+    {
+        if (left == right)
+            return 1;
+        if (left.Length == 0 || right.Length == 0)
+            return 0;
+
+        var previous = new int[right.Length + 1];
+        var current = new int[right.Length + 1];
+        for (var j = 0; j <= right.Length; j++)
+            previous[j] = j;
+
+        for (var i = 1; i <= left.Length; i++)
+        {
+            current[0] = i;
+            for (var j = 1; j <= right.Length; j++)
+            {
+                var substitution = left[i - 1] == right[j - 1] ? 0 : 1;
+                current[j] = Math.Min(
+                    Math.Min(current[j - 1] + 1, previous[j] + 1),
+                    previous[j - 1] + substitution);
+            }
+            (previous, current) = (current, previous);
+        }
+
+        return 1d - (double)previous[right.Length] / Math.Max(left.Length, right.Length);
+    }
+
+    private static double Median(IReadOnlyList<double> sortedValues) =>
+        sortedValues.Count % 2 == 0
+            ? (sortedValues[sortedValues.Count / 2 - 1] + sortedValues[sortedValues.Count / 2]) / 2
+            : sortedValues[sortedValues.Count / 2];
 
     private static string ToSimplifiedChinese(string value) => MapChinese(value, 0x02000000, "zh-CN");
 
