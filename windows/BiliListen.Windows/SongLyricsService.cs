@@ -189,7 +189,7 @@ internal sealed class SongLyricsService
             string.Join(" - ", new[] { variants[0].Title, variants[0].Artist }
                 .Where(value => !string.IsNullOrWhiteSpace(value)));
         var searchTerms = terms
-            .SelectMany(term => new[] { term, ToSimplifiedChinese(term), ToTraditionalChinese(term) })
+            .SelectMany(term => new[] { term, ToSimplifiedChinese(term) })
             .Distinct(StringComparer.Ordinal)
             .Take(6)
             .ToArray();
@@ -354,8 +354,6 @@ internal sealed class SongLyricsService
         });
 
     private static string ToSimplifiedChinese(string value) => MapChinese(value, 0x02000000, "zh-CN");
-
-    private static string ToTraditionalChinese(string value) => MapChinese(value, 0x04000000, "zh-TW");
 
     private static string MapChinese(string value, uint flags, string localeName)
     {

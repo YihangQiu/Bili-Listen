@@ -56,9 +56,9 @@ if (OperatingSystem.IsWindows())
 {
     Require(SongLyricsService.Normalize("周傑倫") == SongLyricsService.Normalize("周杰伦"),
         "traditional and simplified Chinese should normalize consistently on Windows");
-    Require(SongLyricsService.ParseTrackQuery("周杰伦 - 晴天").SearchTerms
-            .Contains("周傑倫 晴天", StringComparer.Ordinal),
-        "Windows search should include traditional Chinese query variants");
+    Require(SongLyricsService.ParseTrackQuery("周傑倫 - 晴天").SearchTerms
+            .Contains("周杰伦 晴天", StringComparer.Ordinal),
+        "Windows search should include simplified query variants for traditional Chinese titles");
 }
 
 Console.WriteLine("Song lyric parser checks passed.");
