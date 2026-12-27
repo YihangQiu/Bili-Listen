@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Net.Http;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -34,6 +36,29 @@ internal sealed class SongLyricsService
     private static readonly string[] GenericArtistWords =
     [
         "合集", "歌单", "精选", "经典", "华语", "欧美", "粤语", "老歌", "热歌", "热门", "歌曲", "音乐"
+    ];
+    private static readonly string[][] ArtistAliases =
+    [
+        ["周杰伦", "Jay Chou"],
+        ["邓紫棋", "G.E.M.", "GEM Tang", "Gloria Tang"],
+        ["陈奕迅", "Eason Chan"],
+        ["林俊杰", "JJ Lin"],
+        ["蔡依林", "Jolin Tsai"],
+        ["薛之谦", "Joker Xue"],
+        ["张学友", "Jacky Cheung"],
+        ["王菲", "Faye Wong"],
+        ["张惠妹", "A-Mei"],
+        ["邓丽君", "Teresa Teng"],
+        ["李荣浩", "Li Ronghao"],
+        ["张韶涵", "Angela Chang"],
+        ["周深", "Zhou Shen"],
+        ["毛不易", "Mao Buyi"],
+        ["五月天", "Mayday"],
+        ["许嵩", "Vae"],
+        ["王力宏", "Leehom Wang"],
+        ["陶喆", "David Tao"],
+        ["莫文蔚", "Karen Mok", "Mavis Fan"],
+        ["苏打绿", "Sodagreen"]
     ];
 
     public async Task<LyricSearchResult> FindLyricsAsync(
@@ -163,7 +188,12 @@ internal sealed class SongLyricsService
         var displayName = variants.Count == 0 ? "" :
             string.Join(" - ", new[] { variants[0].Title, variants[0].Artist }
                 .Where(value => !string.IsNullOrWhiteSpace(value)));
-        return new TrackQuery(variants, terms.Take(5).ToArray(), displayName);
+        var searchTerms = terms
+            .SelectMany(term => new[] { term, ToSimplifiedChinese(term), ToTraditionalChinese(term) })
+            .Distinct(StringComparer.Ordinal)
+            .Take(6)
+            .ToArray();
+        return new TrackQuery(variants, searchTerms, displayName);
     }
 
     internal static CandidateScore ScoreCandidate(
@@ -182,18 +212,7 @@ internal sealed class SongLyricsService
             if (titleScore == 0)
                 continue;
 
-            var artistScore = 0.6d;
-            var expectedArtist = Normalize(variant.Artist);
-            if (expectedArtist.Length > 0)
-            {
-                artistScore = 0;
-                if (normalizedArtist == expectedArtist)
-                    artistScore = 1;
-                else if (normalizedArtist.Length > 0 &&
-                    (normalizedArtist.Contains(expectedArtist, StringComparison.Ordinal) ||
-                     expectedArtist.Contains(normalizedArtist, StringComparison.Ordinal)))
-                    artistScore = 0.8;
-            }
+            var artistScore = ArtistSimilarity(variant.Artist, artist);
 
             var delta = DurationDelta(candidateDuration, videoDuration);
             var durationScore = candidateDuration <= 0 || videoDuration <= 0 ? 0.5d :
@@ -217,8 +236,26 @@ internal sealed class SongLyricsService
         var top = ranked[0];
         var runnerUpScore = ranked.Count > 1 ? ranked[1].Score : 0;
         var hasEnoughEvidence = HasEnoughEvidence(top, query, videoDuration);
-        var clearWinner = ranked.Count == 1 || top.Score - runnerUpScore >= 0.08;
+        var clearWinner = ranked.Count == 1 || top.Score - runnerUpScore >= 0.04;
         return hasEnoughEvidence && clearWinner ? top : null;
+    }
+
+    internal static double ArtistSimilarity(string expectedArtist, string candidateArtist)
+    {
+        var expected = Normalize(expectedArtist);
+        var candidate = Normalize(candidateArtist);
+        if (expected.Length == 0)
+            return 0.6;
+        if (candidate.Length == 0)
+            return 0.4;
+        if (expected == candidate)
+            return 1;
+        if (ShareKnownAlias(expected, candidate))
+            return 1;
+        if (candidate.Contains(expected, StringComparison.Ordinal) ||
+            expected.Contains(candidate, StringComparison.Ordinal))
+            return 0.8;
+        return 0.4;
     }
 
     private static bool HasEnoughEvidence(LyricMatch match, TrackQuery query, double videoDuration)
@@ -305,7 +342,44 @@ internal sealed class SongLyricsService
     }
 
     internal static string Normalize(string value) =>
-        string.Concat(value.Where(char.IsLetterOrDigit)).ToLowerInvariant();
+        string.Concat(ToSimplifiedChinese(value.Normalize(NormalizationForm.FormKC))
+            .Where(char.IsLetterOrDigit)).ToLowerInvariant();
+
+    private static bool ShareKnownAlias(string left, string right) =>
+        ArtistAliases.Any(group =>
+        {
+            var aliases = group.Select(Normalize).ToArray();
+            return aliases.Contains(left, StringComparer.Ordinal) &&
+                aliases.Contains(right, StringComparer.Ordinal);
+        });
+
+    private static string ToSimplifiedChinese(string value) => MapChinese(value, 0x02000000, "zh-CN");
+
+    private static string ToTraditionalChinese(string value) => MapChinese(value, 0x04000000, "zh-TW");
+
+    private static string MapChinese(string value, uint flags, string localeName)
+    {
+        if (!OperatingSystem.IsWindows() || value.Length == 0)
+            return value;
+
+        var destination = new StringBuilder(value.Length * 2);
+        var length = LCMapStringEx(
+            localeName, flags, value, value.Length, destination, destination.Capacity,
+            IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+        return length > 0 ? destination.ToString(0, length) : value;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern int LCMapStringEx(
+        string localeName,
+        uint mapFlags,
+        string source,
+        int sourceLength,
+        StringBuilder destination,
+        int destinationLength,
+        IntPtr versionInformation,
+        IntPtr reserved,
+        IntPtr sortHandle);
 
     private static HttpClient CreateClient()
     {

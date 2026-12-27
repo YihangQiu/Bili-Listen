@@ -44,6 +44,22 @@ var wrongArtist = new LyricMatch("晴天", "歌手乙", "", 240, wrongArtistScor
 Require(SongLyricsService.ChooseAutomaticMatch(
         [rightArtist, wrongArtist], artistQuery, 240) == rightArtist,
     "a clearly identified artist should allow a confident automatic match");
+var titleOnlyQuery = SongLyricsService.ParseTrackQuery("晴天");
+var closeDurationMatch = new LyricMatch("晴天", "歌手甲", "", 240, 0.92, []);
+var distantDurationMatch = new LyricMatch("晴天", "歌手乙", "", 280, 0.596, []);
+Require(SongLyricsService.ChooseAutomaticMatch(
+        [closeDurationMatch, distantDurationMatch], titleOnlyQuery, 240) == closeDurationMatch,
+    "a clearly closer duration should automatically resolve same-title candidates without artist hints");
+Require(SongLyricsService.ArtistSimilarity("周杰伦", "Jay Chou") == 1,
+    "known Chinese and English artist names should be treated as aliases");
+if (OperatingSystem.IsWindows())
+{
+    Require(SongLyricsService.Normalize("周傑倫") == SongLyricsService.Normalize("周杰伦"),
+        "traditional and simplified Chinese should normalize consistently on Windows");
+    Require(SongLyricsService.ParseTrackQuery("周杰伦 - 晴天").SearchTerms
+            .Contains("周傑倫 晴天", StringComparer.Ordinal),
+        "Windows search should include traditional Chinese query variants");
+}
 
 Console.WriteLine("Song lyric parser checks passed.");
 
