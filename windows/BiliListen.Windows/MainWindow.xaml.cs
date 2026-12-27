@@ -23,6 +23,7 @@ public partial class MainWindow : Window
     private string _lyricStatus = "";
     private IReadOnlyList<TimedLyric> _lyrics = [];
     private IReadOnlyList<LyricMatch> _lyricCandidates = [];
+    private LyricMatch? _selectedLyricMatch;
     private CancellationTokenSource? _lyricsSearchCancellation;
     private PlaybackState? _latestState;
     private string _overlayTrackInfo = "";
@@ -93,6 +94,7 @@ public partial class MainWindow : Window
                 _activeTrackKey = "";
                 _lyrics = [];
                 _lyricCandidates = [];
+                _selectedLyricMatch = null;
                 CandidateSelectButton.Visibility = Visibility.Collapsed;
                 _lyricStatus = "";
                 _overlayTrackInfo = "";
@@ -133,6 +135,7 @@ public partial class MainWindow : Window
         _activeTrackKey = trackKey;
         _lyrics = [];
         _lyricCandidates = [];
+        _selectedLyricMatch = null;
         CandidateSelectButton.Visibility = Visibility.Collapsed;
         _lyricStatus = "正在匹配歌词…";
         var parsedTrack = SongLyricsService.ParseTrackQuery(state.Title);
@@ -162,6 +165,7 @@ public partial class MainWindow : Window
             else if (_lyricCandidates.Count > 0)
             {
                 _lyricStatus = "匹配有多个可能版本，请选择";
+                CandidateSelectButton.Content = "选择歌词版本…";
                 CandidateSelectButton.Visibility = Visibility.Visible;
             }
             else
@@ -211,12 +215,16 @@ public partial class MainWindow : Window
             return;
 
         _lyrics = match.Lines;
+        _selectedLyricMatch = match;
         _lyricStatus = "已匹配 LRCLIB 歌词";
         _overlayTrackInfo = string.IsNullOrWhiteSpace(match.Artist)
             ? match.Title
             : $"{match.Title} - {match.Artist}";
         _overlay.SetTrackInfo(_overlayTrackInfo);
-        CandidateSelectButton.Visibility = Visibility.Collapsed;
+        CandidateSelectButton.Content = "更换歌词版本…";
+        CandidateSelectButton.Visibility = _lyricCandidates.Count > 1
+            ? Visibility.Visible
+            : Visibility.Collapsed;
         await SetNativeSubtitlesEnabledAsync(false);
         if (_latestState is { } state && GetTrackKey(state.Url, state.Title) == trackKey)
             UpdateOverlaySubtitle(state);
@@ -228,7 +236,7 @@ public partial class MainWindow : Window
         if (_lyricCandidates.Count == 0 || _activeTrackKey.Length == 0)
             return;
 
-        var dialog = new CandidateSelectionWindow(_lyricCandidates) { Owner = this };
+        var dialog = new CandidateSelectionWindow(_lyricCandidates, _selectedLyricMatch) { Owner = this };
         if (dialog.ShowDialog() == true && dialog.SelectedMatch is { } match)
             await ApplyLyricsMatchAsync(match, _activeTrackKey);
     }
@@ -324,6 +332,7 @@ public partial class MainWindow : Window
         _activeTrackKey = "";
         _lyrics = [];
         _lyricCandidates = [];
+        _selectedLyricMatch = null;
         CandidateSelectButton.Visibility = Visibility.Collapsed;
         _lyricStatus = "";
         _overlayTrackInfo = "";

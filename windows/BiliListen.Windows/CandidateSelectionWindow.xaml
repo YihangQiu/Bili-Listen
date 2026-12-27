@@ -10,7 +10,7 @@
         ResizeMode="CanResize">
   <DockPanel Margin="14">
     <TextBlock DockPanel.Dock="Top"
-               Text="匹配不够确定。请根据歌手、专辑和时长选择正确的一项："
+               Text="选择要显示的同步歌词版本；当前使用项会预先选中："
                TextWrapping="Wrap"
                Margin="0,0,0,10" />
     <StackPanel DockPanel.Dock="Bottom"

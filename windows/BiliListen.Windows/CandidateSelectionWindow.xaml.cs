@@ -5,12 +5,15 @@ namespace BiliListen.Windows;
 
 public partial class CandidateSelectionWindow : Window
 {
-    internal CandidateSelectionWindow(IReadOnlyList<LyricMatch> candidates)
+    internal CandidateSelectionWindow(
+        IReadOnlyList<LyricMatch> candidates, LyricMatch? selectedMatch)
     {
         InitializeComponent();
         CandidatesList.ItemsSource = candidates;
-        if (candidates.Count > 0)
-            CandidatesList.SelectedIndex = 0;
+        CandidatesList.SelectedItem = selectedMatch is null
+            ? candidates.FirstOrDefault()
+            : candidates.FirstOrDefault(candidate => ReferenceEquals(candidate, selectedMatch)) ??
+              candidates.FirstOrDefault();
     }
 
     internal LyricMatch? SelectedMatch => CandidatesList.SelectedItem as LyricMatch;
