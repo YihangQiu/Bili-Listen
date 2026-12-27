@@ -32,16 +32,34 @@ public partial class SubtitleOverlay : Window
     public void SetSubtitle(string text)
     {
         SubtitleText.Text = text;
-        if (!IsVisible)
-        {
-            Show();
-            _dragHandle.Owner = this;
-        }
+        if (text.Length > 0 || !string.IsNullOrWhiteSpace(TrackInfoText.Text))
+            ShowIfNeeded();
     }
 
-    public void SetTrackInfo(string text) => TrackInfoText.Text = text;
+    public void SetTrackInfo(string text)
+    {
+        TrackInfoText.Text = text;
+        TrackInfoText.Visibility = string.IsNullOrWhiteSpace(text) ? Visibility.Collapsed : Visibility.Visible;
+        if (!string.IsNullOrWhiteSpace(text))
+            ShowIfNeeded();
+        else if (string.IsNullOrWhiteSpace(SubtitleText.Text))
+            Hide();
+    }
 
-    public void HideSubtitle() => Hide();
+    public void HideSubtitle()
+    {
+        SubtitleText.Text = "";
+        if (string.IsNullOrWhiteSpace(TrackInfoText.Text))
+            Hide();
+    }
+
+    private void ShowIfNeeded()
+    {
+        if (IsVisible)
+            return;
+        Show();
+        _dragHandle.Owner = this;
+    }
 
     public void ToggleCompactMode()
     {

@@ -37,7 +37,19 @@
       </DockPanel>
     </Border>
     <Border DockPanel.Dock="Bottom" Padding="8,5" Background="#FFF3F4F6">
-      <TextBlock x:Name="StatusText" Text="正在准备浏览器…" Foreground="#FF444444" />
+      <DockPanel LastChildFill="True">
+        <Button x:Name="CandidateSelectButton"
+                DockPanel.Dock="Right"
+                Content="选择歌词版本…"
+                Padding="12,4"
+                Margin="8,0,0,0"
+                Visibility="Collapsed"
+                Click="CandidateSelectButton_Click" />
+        <TextBlock x:Name="StatusText"
+                   Text="正在准备浏览器…"
+                   Foreground="#FF444444"
+                   VerticalAlignment="Center" />
+      </DockPanel>
     </Border>
     <wv2:WebView2 x:Name="Browser" />
   </DockPanel>

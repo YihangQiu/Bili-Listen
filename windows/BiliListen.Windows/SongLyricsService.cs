@@ -19,34 +19,42 @@ internal sealed class SongLyricsService
     private static readonly Regex TitleSeparator = new(
         @"\s+-\s+|[—–|丨_]+",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex BracketContent = new(
+        @"[【\[(（]([^】\])）]+)[】\])）]",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex VersionSuffix = new(
+        @"\s*[（(](?:live|现场|伴奏|instrumental|karaoke|cover|翻唱|remix|版|ver\.?)[^）)]*[）)]\s*$",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly string[] NoiseTags =
+    [
+        "4k", "8k", "1080p", "720p", "60fps", "官方", "官方版", "高清", "超清", "无损",
+        "歌词", "歌词版", "动态歌词", "中字", "字幕", "修复", "完整版", "mv", "lyrics",
+        "live", "现场", "伴奏", "instrumental", "karaoke", "cover", "翻唱", "remix"
+    ];
+    private static readonly string[] GenericArtistWords =
+    [
+        "合集", "歌单", "精选", "经典", "华语", "欧美", "粤语", "老歌", "热歌", "热门", "歌曲", "音乐"
+    ];
 
-    public async Task<LyricMatch?> FindLyricsAsync(
+    public async Task<LyricSearchResult> FindLyricsAsync(
         string pageTitle, double videoDuration, CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(25));
         var searchToken = timeout.Token;
-        var title = TitleSuffix.Replace(pageTitle, "").Trim();
-        if (title.Length is < 2 or > 160)
-            return null;
+        var query = ParseTrackQuery(pageTitle);
+        if (query.SearchTerms.Count == 0)
+            return LyricSearchResult.Empty;
 
-        var titleOptions = TitleSeparator.Split(title)
-            .Select(part => part.Trim())
-            .Where(part => Normalize(part).Length >= 2)
-            .Prepend(title)
-            .DistinctBy(Normalize)
-            .Take(4)
-            .ToArray();
-        var normalizedTitles = titleOptions.Select(Normalize).ToArray();
-        var matches = new List<(int TitleScore, double DurationDelta, string Title, string Artist, string Lyrics)>();
+        var matches = new List<LyricMatch>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         try
         {
-            foreach (var searchTerm in titleOptions)
+            foreach (var searchTerm in query.SearchTerms)
             {
-                var query = Uri.EscapeDataString(searchTerm);
+                var encodedQuery = Uri.EscapeDataString(searchTerm);
                 using var response = await Client.GetAsync(
-                    $"https://lrclib.net/api/search?q={query}",
+                    $"https://lrclib.net/api/search?q={encodedQuery}",
                     HttpCompletionOption.ResponseHeadersRead,
                     searchToken);
                 response.EnsureSuccessStatusCode();
@@ -67,28 +75,22 @@ internal sealed class SongLyricsService
                     if (string.IsNullOrWhiteSpace(candidateTitle) || string.IsNullOrWhiteSpace(syncedLyrics))
                         continue;
 
-                    var normalizedCandidate = Normalize(candidateTitle);
-                    var titleScore = normalizedTitles.Any(candidate => normalizedCandidate == candidate) ? 2 :
-                        normalizedTitles.Any(candidate =>
-                            normalizedCandidate.Contains(candidate, StringComparison.Ordinal) ||
-                            candidate.Contains(normalizedCandidate, StringComparison.Ordinal)) ? 1 : 0;
-                    if (titleScore == 0)
-                        continue;
-
                     var candidateDuration = GetDouble(item, "duration");
-                    var durationDelta = videoDuration > 0 && candidateDuration > 0
-                        ? Math.Abs(videoDuration - candidateDuration)
-                        : 0;
-                    if (durationDelta > 60)
+                    var album = GetString(item, "albumName");
+                    var score = ScoreCandidate(
+                        candidateTitle, artist, candidateDuration, query, videoDuration);
+                    if (score.TitleScore == 0 || score.DurationDelta > 90)
                         continue;
 
-                    var key = $"{normalizedCandidate}:{candidateDuration}:{syncedLyrics}";
+                    var key = $"{Normalize(candidateTitle)}:{Normalize(artist)}:{candidateDuration}:{syncedLyrics}";
                     if (seen.Add(key))
-                        matches.Add((titleScore, durationDelta, candidateTitle, artist, syncedLyrics));
+                    {
+                        var lines = ParseLrc(syncedLyrics);
+                        if (lines.Count > 0)
+                            matches.Add(new LyricMatch(
+                                candidateTitle, artist, album, candidateDuration, score.Total, lines));
+                    }
                 }
-
-                if (matches.Any(match => match.TitleScore == 2 && match.DurationDelta <= 5))
-                    break;
             }
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -96,15 +98,177 @@ internal sealed class SongLyricsService
             throw new TimeoutException("歌词搜索超过 25 秒，已停止本次匹配。");
         }
 
-        var best = matches
-            .OrderByDescending(match => match.TitleScore)
-            .ThenBy(match => match.DurationDelta)
-            .FirstOrDefault();
-        if (best.Lyrics is null)
+        var ranked = matches
+            .OrderByDescending(match => match.Score)
+            .ThenBy(match => DurationDelta(match.Duration, videoDuration))
+            .Take(8)
+            .ToArray();
+        if (ranked.Length == 0)
+            return LyricSearchResult.Empty;
+
+        var automaticMatch = ChooseAutomaticMatch(ranked, query, videoDuration);
+        return automaticMatch is not null
+            ? new LyricSearchResult(automaticMatch, ranked)
+            : new LyricSearchResult(null, ranked);
+    }
+
+    internal static TrackQuery ParseTrackQuery(string pageTitle)
+    {
+        var raw = TitleSuffix.Replace(pageTitle, "").Trim();
+        if (raw.Length is < 2 or > 160)
+            return TrackQuery.Empty;
+
+        var artistHints = new List<string>();
+        var titleText = BracketContent.Replace(raw, match =>
+        {
+            var value = match.Groups[1].Value.Trim();
+            if (IsLikelyArtist(value))
+                artistHints.Add(value);
+            return " ";
+        });
+        titleText = Regex.Replace(titleText, @"\s+", " ").Trim();
+        var parts = TitleSeparator.Split(titleText)
+            .Select(part => part.Trim())
+            .Where(part => Normalize(part).Length >= 2)
+            .ToArray();
+
+        var variants = new List<TrackVariant>();
+        if (parts.Length >= 2)
+        {
+            // Video titles use both "artist - song" and "song - artist" conventions.
+            AddVariant(variants, StripVersionSuffix(parts[1]), parts[0]);
+            AddVariant(variants, StripVersionSuffix(parts[0]), parts[1]);
+        }
+        else
+        {
+            var title = StripVersionSuffix(titleText);
+            if (artistHints.Count > 0)
+            {
+                foreach (var artist in artistHints)
+                    AddVariant(variants, title, artist);
+            }
+            else
+                AddVariant(variants, title, "");
+        }
+
+        var terms = new List<string>();
+        foreach (var variant in variants.Take(4))
+        {
+            if (variant.Artist.Length > 0)
+                AddDistinct(terms, $"{variant.Artist} {variant.Title}");
+            AddDistinct(terms, variant.Title);
+        }
+        AddDistinct(terms, raw);
+
+        var displayName = variants.Count == 0 ? "" :
+            string.Join(" - ", new[] { variants[0].Title, variants[0].Artist }
+                .Where(value => !string.IsNullOrWhiteSpace(value)));
+        return new TrackQuery(variants, terms.Take(5).ToArray(), displayName);
+    }
+
+    internal static CandidateScore ScoreCandidate(
+        string title, string artist, double candidateDuration, TrackQuery query, double videoDuration)
+    {
+        var normalizedTitle = Normalize(title);
+        var normalizedArtist = Normalize(artist);
+        var best = new CandidateScore(0, 0, 0, 0, 0);
+        foreach (var variant in query.Variants)
+        {
+            var expectedTitle = Normalize(variant.Title);
+            var titleScore = expectedTitle.Length == 0 ? 0 :
+                normalizedTitle == expectedTitle ? 1d :
+                normalizedTitle.Contains(expectedTitle, StringComparison.Ordinal) ||
+                expectedTitle.Contains(normalizedTitle, StringComparison.Ordinal) ? 0.7d : 0d;
+            if (titleScore == 0)
+                continue;
+
+            var artistScore = 0.6d;
+            var expectedArtist = Normalize(variant.Artist);
+            if (expectedArtist.Length > 0)
+            {
+                artistScore = 0;
+                if (normalizedArtist == expectedArtist)
+                    artistScore = 1;
+                else if (normalizedArtist.Length > 0 &&
+                    (normalizedArtist.Contains(expectedArtist, StringComparison.Ordinal) ||
+                     expectedArtist.Contains(normalizedArtist, StringComparison.Ordinal)))
+                    artistScore = 0.8;
+            }
+
+            var delta = DurationDelta(candidateDuration, videoDuration);
+            var durationScore = candidateDuration <= 0 || videoDuration <= 0 ? 0.5d :
+                delta <= 5 ? 1d :
+                delta <= 20 ? 1d - (delta - 5) / 15d * 0.4d :
+                delta <= 45 ? 0.6d - (delta - 20) / 25d * 0.4d :
+                delta <= 90 ? 0.2d - (delta - 45) / 45d * 0.2d : 0d;
+            var total = 0.45 * durationScore + 0.35 * titleScore + 0.2 * artistScore;
+            if (total > best.Total)
+                best = new CandidateScore(total, titleScore, artistScore, durationScore, delta);
+        }
+        return best;
+    }
+
+    internal static LyricMatch? ChooseAutomaticMatch(
+        IReadOnlyList<LyricMatch> ranked, TrackQuery query, double videoDuration)
+    {
+        if (ranked.Count == 0)
             return null;
 
-        var lines = ParseLrc(best.Lyrics);
-        return lines.Count == 0 ? null : new LyricMatch(best.Title, best.Artist, lines);
+        var top = ranked[0];
+        var runnerUpScore = ranked.Count > 1 ? ranked[1].Score : 0;
+        var hasEnoughEvidence = HasEnoughEvidence(top, query, videoDuration);
+        var clearWinner = ranked.Count == 1 || top.Score - runnerUpScore >= 0.08;
+        return hasEnoughEvidence && clearWinner ? top : null;
+    }
+
+    private static bool HasEnoughEvidence(LyricMatch match, TrackQuery query, double videoDuration)
+    {
+        var score = ScoreCandidate(match.Title, match.Artist, match.Duration, query, videoDuration);
+        return score.TitleScore >= 0.7 &&
+            (score.DurationScore >= 0.6 || score.ArtistScore >= 0.8);
+    }
+
+    private static double DurationDelta(double candidateDuration, double videoDuration) =>
+        candidateDuration > 0 && videoDuration > 0
+            ? Math.Abs(candidateDuration - videoDuration)
+            : 0;
+
+    private static string StripVersionSuffix(string value) =>
+        VersionSuffix.Replace(value, "").Trim();
+
+    private static bool IsLikelyArtist(string value)
+    {
+        var normalized = Normalize(value);
+        return normalized.Length is >= 2 and <= 24 &&
+            !NoiseTags.Any(tag => normalized.Contains(Normalize(tag), StringComparison.Ordinal)) &&
+            !GenericArtistWords.Any(word => value.Contains(word, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool IsNoiseOnly(string value)
+    {
+        var normalized = Normalize(value);
+        return normalized.Length == 0 ||
+            NoiseTags.Any(tag => normalized == Normalize(tag));
+    }
+
+    private static void AddDistinct(List<string> values, string value)
+    {
+        var normalized = Normalize(value);
+        if (normalized.Length > 0 && values.All(existing => Normalize(existing) != normalized))
+            values.Add(value.Trim());
+    }
+
+    private static void AddVariant(List<TrackVariant> variants, string title, string artist)
+    {
+        title = title.Trim();
+        artist = artist.Trim();
+        if (Normalize(title).Length < 2 || IsNoiseOnly(title) ||
+            (artist.Length > 0 && !IsLikelyArtist(artist)))
+            return;
+        if (variants.All(existing =>
+            Normalize(existing.Title) != Normalize(title) ||
+            Normalize(existing.Artist) != Normalize(artist)))
+            variants.Add(new TrackVariant(title, artist));
     }
 
     internal static IReadOnlyList<TimedLyric> ParseLrc(string text)
@@ -162,4 +326,36 @@ internal sealed class SongLyricsService
 }
 
 internal sealed record TimedLyric(double Start, string Text);
-internal sealed record LyricMatch(string Title, string Artist, IReadOnlyList<TimedLyric> Lines);
+internal sealed record TrackQuery(
+    IReadOnlyList<TrackVariant> Variants,
+    IReadOnlyList<string> SearchTerms,
+    string DisplayName)
+{
+    public static TrackQuery Empty { get; } = new([], [], "");
+}
+
+internal sealed record TrackVariant(string Title, string Artist);
+
+internal sealed record CandidateScore(
+    double Total, double TitleScore, double ArtistScore, double DurationScore, double DurationDelta);
+
+internal sealed record LyricMatch(
+    string Title,
+    string Artist,
+    string Album,
+    double Duration,
+    double Score,
+    IReadOnlyList<TimedLyric> Lines)
+{
+    public string DisplayName =>
+        string.Join(" - ", new[] { Title, Artist }.Where(value => !string.IsNullOrWhiteSpace(value))) +
+        (string.IsNullOrWhiteSpace(Album) ? "" : $"  ({Album})") +
+        (Duration <= 0 ? "" : $"  [{TimeSpan.FromSeconds(Duration):m\\:ss}]");
+}
+
+internal sealed record LyricSearchResult(
+    LyricMatch? AutomaticMatch,
+    IReadOnlyList<LyricMatch> Candidates)
+{
+    public static LyricSearchResult Empty { get; } = new(null, []);
+}

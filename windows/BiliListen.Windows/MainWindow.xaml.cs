@@ -22,6 +22,7 @@ public partial class MainWindow : Window
     private string _activeTrackKey = "";
     private string _lyricStatus = "";
     private IReadOnlyList<TimedLyric> _lyrics = [];
+    private IReadOnlyList<LyricMatch> _lyricCandidates = [];
     private CancellationTokenSource? _lyricsSearchCancellation;
     private PlaybackState? _latestState;
     private string _overlayTrackInfo = "";
@@ -91,6 +92,8 @@ public partial class MainWindow : Window
                 _latestState = null;
                 _activeTrackKey = "";
                 _lyrics = [];
+                _lyricCandidates = [];
+                CandidateSelectButton.Visibility = Visibility.Collapsed;
                 _lyricStatus = "";
                 _overlayTrackInfo = "";
                 _overlay.SetTrackInfo("");
@@ -102,8 +105,6 @@ public partial class MainWindow : Window
             }
 
             _latestState = state;
-            if (string.IsNullOrWhiteSpace(_overlayTrackInfo))
-                _overlay.SetTrackInfo(state.Title);
             UpdateLyricsForTrack(state);
             UpdatePlaybackStatus();
             UpdateOverlaySubtitle(state);
@@ -118,14 +119,26 @@ public partial class MainWindow : Window
     {
         var trackKey = GetTrackKey(state.Url, state.Title);
         if (trackKey.Length == 0)
+        {
+            if (string.IsNullOrWhiteSpace(_overlayTrackInfo))
+            {
+                _overlayTrackInfo = state.Title;
+                _overlay.SetTrackInfo(_overlayTrackInfo);
+            }
             return;
+        }
         if (trackKey == _activeTrackKey)
             return;
 
         _activeTrackKey = trackKey;
         _lyrics = [];
+        _lyricCandidates = [];
+        CandidateSelectButton.Visibility = Visibility.Collapsed;
         _lyricStatus = "正在匹配歌词…";
-        _overlayTrackInfo = state.Title;
+        var parsedTrack = SongLyricsService.ParseTrackQuery(state.Title);
+        _overlayTrackInfo = string.IsNullOrWhiteSpace(parsedTrack.DisplayName)
+            ? state.Title
+            : parsedTrack.DisplayName;
         _overlay.SetTrackInfo(_overlayTrackInfo);
         _lyricsSearchCancellation?.Cancel();
         _lyricsSearchCancellation?.Dispose();
@@ -137,22 +150,22 @@ public partial class MainWindow : Window
     {
         try
         {
-            var match = await _lyricsService.FindLyricsAsync(title, duration, cancellationToken);
+            var result = await _lyricsService.FindLyricsAsync(title, duration, cancellationToken);
             if (cancellationToken.IsCancellationRequested || trackKey != _activeTrackKey)
                 return;
 
-            _lyrics = match?.Lines ?? [];
-            _lyricStatus = match is null ? "未找到同步歌词" : "已匹配 LRCLIB 歌词";
-            if (match is not null)
+            _lyricCandidates = result.Candidates;
+            if (result.AutomaticMatch is { } automaticMatch)
             {
-                _overlayTrackInfo = string.IsNullOrWhiteSpace(match.Artist)
-                    ? match.Title
-                    : $"{match.Title} - {match.Artist}";
-                _overlay.SetTrackInfo(_overlayTrackInfo);
-                await SetNativeSubtitlesEnabledAsync(false);
-                if (_latestState is { } state && GetTrackKey(state.Url, state.Title) == trackKey)
-                    UpdateOverlaySubtitle(state);
+                await ApplyLyricsMatchAsync(automaticMatch, trackKey);
             }
+            else if (_lyricCandidates.Count > 0)
+            {
+                _lyricStatus = "匹配有多个可能版本，请选择";
+                CandidateSelectButton.Visibility = Visibility.Visible;
+            }
+            else
+                _lyricStatus = "未找到同步歌词";
             UpdatePlaybackStatus();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -190,6 +203,34 @@ public partial class MainWindow : Window
                 UpdatePlaybackStatus();
             }
         }
+    }
+
+    private async Task ApplyLyricsMatchAsync(LyricMatch match, string trackKey)
+    {
+        if (trackKey != _activeTrackKey)
+            return;
+
+        _lyrics = match.Lines;
+        _lyricStatus = "已匹配 LRCLIB 歌词";
+        _overlayTrackInfo = string.IsNullOrWhiteSpace(match.Artist)
+            ? match.Title
+            : $"{match.Title} - {match.Artist}";
+        _overlay.SetTrackInfo(_overlayTrackInfo);
+        CandidateSelectButton.Visibility = Visibility.Collapsed;
+        await SetNativeSubtitlesEnabledAsync(false);
+        if (_latestState is { } state && GetTrackKey(state.Url, state.Title) == trackKey)
+            UpdateOverlaySubtitle(state);
+        UpdatePlaybackStatus();
+    }
+
+    private async void CandidateSelectButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_lyricCandidates.Count == 0 || _activeTrackKey.Length == 0)
+            return;
+
+        var dialog = new CandidateSelectionWindow(_lyricCandidates) { Owner = this };
+        if (dialog.ShowDialog() == true && dialog.SelectedMatch is { } match)
+            await ApplyLyricsMatchAsync(match, _activeTrackKey);
     }
 
     private void UpdateOverlaySubtitle(PlaybackState state)
@@ -282,8 +323,11 @@ public partial class MainWindow : Window
         _latestState = null;
         _activeTrackKey = "";
         _lyrics = [];
+        _lyricCandidates = [];
+        CandidateSelectButton.Visibility = Visibility.Collapsed;
         _lyricStatus = "";
         _overlayTrackInfo = "";
+        _overlay.SetTrackInfo("");
         _lyricsSearchCancellation?.Cancel();
         _lyricsSearchCancellation?.Dispose();
         _lyricsSearchCancellation = null;
