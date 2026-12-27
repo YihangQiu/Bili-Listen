@@ -23,7 +23,7 @@ public partial class SubtitleOverlay : Window
     {
         InitializeComponent();
         PositionAtBottom();
-        _dragHandle = new SubtitleDragHandle(this) { Owner = this, Topmost = true };
+        _dragHandle = new SubtitleDragHandle(this) { Topmost = true };
         _hoverTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         _hoverTimer.Tick += HoverTimer_Tick;
         _hoverTimer.Start();
@@ -33,7 +33,10 @@ public partial class SubtitleOverlay : Window
     {
         SubtitleText.Text = text;
         if (!IsVisible)
+        {
             Show();
+            _dragHandle.Owner = this;
+        }
     }
 
     public void SetTrackInfo(string text) => TrackInfoText.Text = text;
