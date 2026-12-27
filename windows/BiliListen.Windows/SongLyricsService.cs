@@ -123,9 +123,7 @@ internal sealed class SongLyricsService
             throw new TimeoutException("歌词搜索超过 25 秒，已停止本次匹配。");
         }
 
-        var ranked = matches
-            .OrderByDescending(match => match.Score)
-            .ThenBy(match => DurationDelta(match.Duration, videoDuration))
+        var ranked = CollapseEquivalentCandidates(matches, videoDuration)
             .Take(8)
             .ToArray();
         if (ranked.Length == 0)
@@ -240,6 +238,23 @@ internal sealed class SongLyricsService
         return hasEnoughEvidence && clearWinner ? top : null;
     }
 
+    internal static IReadOnlyList<LyricMatch> CollapseEquivalentCandidates(
+        IEnumerable<LyricMatch> candidates, double videoDuration)
+    {
+        var ranked = candidates
+            .OrderByDescending(match => match.Score)
+            .ThenBy(match => DurationDelta(match.Duration, videoDuration))
+            .ToList();
+        var distinct = new List<LyricMatch>();
+        foreach (var candidate in ranked)
+        {
+            if (distinct.Any(existing => SameRecording(existing, candidate)))
+                continue;
+            distinct.Add(candidate);
+        }
+        return distinct;
+    }
+
     internal static double ArtistSimilarity(string expectedArtist, string candidateArtist)
     {
         var expected = Normalize(expectedArtist);
@@ -352,6 +367,25 @@ internal sealed class SongLyricsService
             return aliases.Contains(left, StringComparer.Ordinal) &&
                 aliases.Contains(right, StringComparer.Ordinal);
         });
+
+    private static bool SameRecording(LyricMatch left, LyricMatch right)
+    {
+        if (Normalize(left.Title) != Normalize(right.Title))
+            return false;
+
+        var leftArtist = Normalize(left.Artist);
+        var rightArtist = Normalize(right.Artist);
+        if (leftArtist.Length == 0 || rightArtist.Length == 0)
+        {
+            if (leftArtist != rightArtist)
+                return false;
+        }
+        else if (leftArtist != rightArtist && !ShareKnownAlias(leftArtist, rightArtist))
+            return false;
+
+        return left.Duration <= 0 || right.Duration <= 0 ||
+            Math.Abs(left.Duration - right.Duration) <= 10;
+    }
 
     private static string ToSimplifiedChinese(string value) => MapChinese(value, 0x02000000, "zh-CN");
 

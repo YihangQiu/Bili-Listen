@@ -33,6 +33,17 @@ var ambiguousCandidates = new[]
 };
 Require(SongLyricsService.ChooseAutomaticMatch(ambiguousCandidates, ambiguousQuery, 240) is null,
     "same-title, same-duration candidates without artist evidence should require manual selection");
+var duplicateLyricRecords = new[]
+{
+    new LyricMatch("晴天", "Jay Chou", "Album A", 240, 0.9, [new TimedLyric(1, "line one")]),
+    new LyricMatch("晴天", "周杰伦", "Album B", 242, 0.89, [new TimedLyric(1, "line 1")]),
+    new LyricMatch("晴天", "歌手乙", "Album C", 240, 0.88, [new TimedLyric(1, "line two")])
+};
+var distinctLyricCandidates = SongLyricsService.CollapseEquivalentCandidates(duplicateLyricRecords, 240);
+Require(distinctLyricCandidates.Count == 2,
+    "different lyric records for the same recording and known artist aliases should collapse to one candidate");
+Require(distinctLyricCandidates[0] == duplicateLyricRecords[0],
+    "the highest-ranked lyric record should represent the collapsed recording");
 
 var artistQuery = SongLyricsService.ParseTrackQuery("【歌手甲】晴天");
 var rightArtistScore = SongLyricsService.ScoreCandidate("晴天", "歌手甲", 240, artistQuery, 240);
