@@ -14,6 +14,7 @@ public partial class MainWindow : Window
 
     private readonly SubtitleOverlay _overlay = new();
     private bool _browserReady;
+    private bool _muted = true;
 
     public MainWindow()
     {
@@ -70,6 +71,10 @@ public partial class MainWindow : Window
             else
                 _overlay.HideSubtitle();
 
+            _muted = state.Muted;
+            MuteButton.IsEnabled = !state.NoVideo;
+            MuteButton.Content = _muted ? "开启声音" : "静音";
+
             if (state.NoVideo)
                 StatusText.Text = $"等待视频播放：{state.Title}";
             else
@@ -98,6 +103,31 @@ public partial class MainWindow : Window
     }
 
     private void NavigateButton_Click(object sender, RoutedEventArgs e) => NavigateTo(AddressBox.Text);
+
+    private async void MuteButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_browserReady)
+            return;
+
+        try
+        {
+            var result = await Browser.CoreWebView2.ExecuteScriptAsync(
+                "(() => { const videos = [...document.querySelectorAll('video')]; " +
+                "const video = videos.find(v => !v.paused) || videos[0]; " +
+                "if (!video) return null; video.muted = !video.muted; " +
+                "if (!video.muted && video.volume === 0) video.volume = 0.5; " +
+                "return video.muted; })()");
+            if (bool.TryParse(result, out var muted))
+            {
+                _muted = muted;
+                MuteButton.Content = _muted ? "开启声音" : "静音";
+            }
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = $"切换声音失败：{ex.Message}";
+        }
+    }
 
     private void AddressBox_KeyDown(object sender, KeyEventArgs e)
     {
@@ -159,6 +189,7 @@ public partial class MainWindow : Window
         public double Time { get; set; }
         public double Duration { get; set; }
         public bool Paused { get; set; }
+        public bool Muted { get; set; } = true;
         public bool NoVideo { get; set; }
     }
 }

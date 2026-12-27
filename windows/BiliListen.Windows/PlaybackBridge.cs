@@ -83,7 +83,8 @@ internal static class PlaybackBridge
               noVideo: !video,
               time: video?.currentTime || 0,
               duration: Number.isFinite(video?.duration) ? video.duration : 0,
-              paused: video?.paused ?? true
+              paused: video?.paused ?? true,
+              muted: video?.muted ?? true
             };
             const serialized = JSON.stringify(state);
             if (serialized !== previous) {
