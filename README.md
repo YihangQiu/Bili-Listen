@@ -6,15 +6,15 @@
 | --- | --- |
 | ![听歌时的桌面字幕](docs/images/lyrics.jpg) | ![讲解类视频的字幕和功能菜单](docs/images/captions.jpg) |
 
-> 原版目前主要面向 Mac。此 fork 另有一个**Windows x64 试用版**，尚未达到正式版质量；首次安装和更新方式见下方 [Windows 试用版](#windows-试用版)。
+> 项目提供 macOS 版和一个仍在测试中的**Windows x64 试用版**。两个平台使用独立客户端，Windows 试用版的首次安装和更新方式见下方 [Windows 试用版](#windows-试用版)。
 
 ## Windows 试用版
 
-这是 `YourSonnet18/Bili-Listen` fork 中独立开发的 Windows 原型，不是上游 macOS 应用的 Windows 移植版。只支持 Windows x64，使用 WPF 和 Microsoft Edge WebView2 打开 B 站。原型仍在测试中，功能和稳定性可能与 macOS 版不同。
+Windows 客户端使用 WPF 和 Microsoft Edge WebView2 打开 B 站，与 macOS 客户端独立运行。当前是早期试用原型，只支持 Windows x64；功能和稳定性可能与 macOS 版不同。
 
 ### 首次安装
 
-1. 从 [Windows Preview Release](https://github.com/YourSonnet18/Bili-Listen/releases/tag/windows-preview-v0.1.0) 下载 `Bili-Listen-Windows-x64-full.zip`。
+1. 在本仓库的 **Releases** 页面找到最新的 Windows Preview，下载 `Bili-Listen-Windows-x64-full.zip`。如果尚未发布 Windows 完整安装包，请先查看本仓库 **Actions → Windows preview** 工作流；工作流 artifact 是更新包，不能用于首次安装。
 2. 将 ZIP 解压到一个固定文件夹（例如「下载」以外的位置），不要只运行 ZIP 里的文件。
 3. 运行 `BiliListen.Windows.exe`。首次启动需要安装 Microsoft Edge WebView2 Runtime；若系统提示安装，请按提示完成后重开程序。
 4. 在程序窗口里登录 B 站并播放视频。登录状态会保存在该 Windows 用户的 WebView2 数据目录中。
@@ -22,7 +22,7 @@
 ### 更新
 
 1. 先完全退出 Bili-Listen。
-2. 从同一个 [Release 页面](https://github.com/YourSonnet18/Bili-Listen/releases/tag/windows-preview-v0.1.0)下载 `BiliListen.Windows.exe` 更新文件。
+2. 在本仓库 Releases 的 Windows Preview 下载 `BiliListen.Windows.exe`；也可以从 **Actions → Windows preview → 最新成功运行**下载同名 artifact。
 3. 把它复制到首次安装时解压的完整程序文件夹，确认覆盖旧 EXE；不要单独运行更新包里的 EXE。其他运行文件和 B 站登录数据都会保留。
 
 Windows 试用版的已知限制和详细操作见 [Windows 试用说明](docs/WINDOWS-PREVIEW.md)。如遇问题，请提供错误弹窗文字或 Windows「可靠性监视器」中的崩溃信息，并说明你下载的是完整安装包还是 EXE 更新包。
@@ -46,7 +46,7 @@ Windows 试用版的已知限制和详细操作见 [Windows 试用说明](docs/W
 
 **macOS 系统要求**：Apple 芯片的 Mac（M1 / M2 / M3 / M4），macOS 13 或更新版本（实际只在 macOS 15 上测试过）。Windows 用户请使用上面的独立试用版说明。
 
-1. 打开 [Releases 页面](https://github.com/YihangQiu/Bili-Listen/releases/latest)，下载名字像 `Bili-Listen-vX.Y.Z-macos-Apple-Silicon.zip` 的文件。
+1. 在本仓库的 **Releases** 页面下载名字像 `Bili-Listen-vX.Y.Z-macos-Apple-Silicon.zip` 的文件。
 2. 解压，把「B站桌面字幕」拖进「应用程序」文件夹。
 3. 第一次打开时，因为软件没有经过苹果公证，系统会拦一下。任选一种方法处理：
    - **方法一（不用敲命令）**：先双击打开一次（会被拦下，这是正常的），然后打开「系统设置」→「隐私与安全性」，往下滚动找到关于「B站桌面字幕」的提示，点「**仍要打开**」。

@@ -8,7 +8,7 @@ Windows 试用版是独立的 WPF + WebView2 客户端，暂不替换 macOS 版�
 
 ## 试用
 
-首次安装请从 [Windows Preview Release](https://github.com/YourSonnet18/Bili-Listen/releases/tag/windows-preview-v0.1.0) 下载 `Bili-Listen-Windows-x64-full.zip` 并完整解压。后续更新下载同一 Release 中单独提供的 `BiliListen.Windows.exe`，复制到完整程序文件夹并覆盖旧 EXE；不要单独运行更新 EXE。其他 WebView2/WPF 运行文件继续使用原有版本，旁边的 WebView2 登录数据也会保留。首次运行需要安装或更新 Microsoft Edge WebView2 Runtime；应用内的 B 站登录数据保存在当前 Windows 用户的 WebView2 配置目录中。每次开发构建的 EXE-only artifact 仍可从 GitHub Actions 的 `Windows preview` 工作流下载。
+首次安装请在本仓库的 **Releases** 页面下载最新 Windows Preview 的 `Bili-Listen-Windows-x64-full.zip` 并完整解压。若当前仓库还没有 Windows 完整安装包，可从 **Actions → Windows preview** 查看构建状态；该工作流的 artifact 仅包含更新 EXE，不能首次安装。后续更新可从 Windows Preview Release 或最新成功的 Actions 运行中下载 `BiliListen.Windows.exe`，复制到完整程序文件夹并覆盖旧 EXE；不要单独运行更新 EXE。其他 WebView2/WPF 运行文件继续使用原有版本，旁边的 WebView2 登录数据也会保留。首次运行需要安装或更新 Microsoft Edge WebView2 Runtime；应用内的 B 站登录数据保存在当前 Windows 用户的 WebView2 配置目录中。
 
 试用时在 B 站播放视频；如有可用字幕轨，应用会自动开启，字幕显示在桌面底部。鼠标移到悬浮字幕区域（包括文字周围的空白）时会出现拖动把手，拖动即可移动。匹配到歌曲时，悬浮字幕上方会显示歌名和歌手；未匹配时会显示视频标题。主窗口的「字幕 - / 字幕 +」调整字号，「字幕颜色」循环切换白/黄/青色，「隐藏底色 / 显示底色」切换半透明黑底；「小窗模式」可将字幕缩到桌面右下角。歌词匹配最多等待 25 秒，超时会显示明确提示。如需静音，可点主窗口的「静音」。关闭应用会同时关闭悬浮字幕窗。
 
