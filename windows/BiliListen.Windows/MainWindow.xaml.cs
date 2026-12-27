@@ -1,4 +1,6 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Net.Http;
 using System.Windows;
 using System.Windows.Input;
 using Microsoft.Web.WebView2.Core;
@@ -13,8 +15,14 @@ public partial class MainWindow : Window
     };
 
     private readonly SubtitleOverlay _overlay = new();
+    private readonly SongLyricsService _lyricsService = new();
     private bool _browserReady;
     private bool _muted = true;
+    private string _activeTrackKey = "";
+    private string _lyricStatus = "";
+    private IReadOnlyList<TimedLyric> _lyrics = [];
+    private CancellationTokenSource? _lyricsSearchCancellation;
+    private PlaybackState? _latestState;
 
     public MainWindow()
     {
@@ -63,27 +71,146 @@ public partial class MainWindow : Window
         try
         {
             var state = JsonSerializer.Deserialize<PlaybackState>(message, JsonOptions);
-            if (state is null || state.NoVideo)
+            if (state is null)
                 return;
-
-            if (!string.IsNullOrWhiteSpace(state.Subtitle))
-                _overlay.SetSubtitle(state.Subtitle);
-            else
-                _overlay.HideSubtitle();
 
             _muted = state.Muted;
             MuteButton.IsEnabled = !state.NoVideo;
-            MuteButton.Content = _muted ? "开启声音" : "静音";
+            if (!state.NoVideo)
+                MuteButton.Content = _muted ? "开启声音" : "静音";
 
             if (state.NoVideo)
+            {
+                _overlay.HideSubtitle();
+                _latestState = null;
+                _activeTrackKey = "";
+                _lyrics = [];
+                _lyricStatus = "";
+                _lyricsSearchCancellation?.Cancel();
+                _lyricsSearchCancellation?.Dispose();
+                _lyricsSearchCancellation = null;
                 StatusText.Text = $"等待视频播放：{state.Title}";
+                return;
+            }
+
+            _latestState = state;
+            UpdateLyricsForTrack(state);
+            UpdatePlaybackStatus();
+            var line = state.Subtitle;
+            if (string.IsNullOrWhiteSpace(line) &&
+                GetTrackKey(state.Url, state.Title) == _activeTrackKey)
+                line = FindLyricLine(state.Time);
+            if (string.IsNullOrWhiteSpace(line))
+                _overlay.HideSubtitle();
             else
-                StatusText.Text = $"{(state.Paused ? "已暂停" : "正在播放")}  {state.Title}  {FormatTime(state.Time)} / {FormatTime(state.Duration)}";
+                _overlay.SetSubtitle(line);
         }
         catch (JsonException)
         {
             StatusText.Text = "无法读取网页播放器状态。";
         }
+    }
+
+    private void UpdateLyricsForTrack(PlaybackState state)
+    {
+        var trackKey = GetTrackKey(state.Url, state.Title);
+        if (trackKey.Length == 0)
+            return;
+        if (trackKey == _activeTrackKey)
+            return;
+
+        _activeTrackKey = trackKey;
+        _lyrics = [];
+        _lyricStatus = "正在匹配歌词…";
+        _lyricsSearchCancellation?.Cancel();
+        _lyricsSearchCancellation?.Dispose();
+        _lyricsSearchCancellation = new CancellationTokenSource();
+        _ = LoadLyricsAsync(trackKey, state.Title, state.Duration, _lyricsSearchCancellation.Token);
+    }
+
+    private async Task LoadLyricsAsync(string trackKey, string title, double duration, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var lyrics = await _lyricsService.FindLyricsAsync(title, duration, cancellationToken);
+            if (cancellationToken.IsCancellationRequested || trackKey != _activeTrackKey)
+                return;
+
+            _lyrics = lyrics;
+            _lyricStatus = lyrics.Count > 0 ? "已匹配 LRCLIB 歌词" : "未找到同步歌词";
+            UpdatePlaybackStatus();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (HttpRequestException)
+        {
+            if (trackKey == _activeTrackKey)
+            {
+                _lyricStatus = "歌词源暂不可用";
+                UpdatePlaybackStatus();
+            }
+        }
+        catch (JsonException)
+        {
+            if (trackKey == _activeTrackKey)
+            {
+                _lyricStatus = "歌词数据读取失败";
+                UpdatePlaybackStatus();
+            }
+        }
+        catch (TaskCanceledException)
+        {
+            if (trackKey == _activeTrackKey)
+            {
+                _lyricStatus = "歌词搜索超时";
+                UpdatePlaybackStatus();
+            }
+        }
+    }
+
+    private void UpdatePlaybackStatus()
+    {
+        if (_latestState is not { } state)
+            return;
+        var suffix = string.IsNullOrEmpty(_lyricStatus) ? "" : $"  ·  {_lyricStatus}";
+        StatusText.Text = $"{(state.Paused ? "已暂停" : "正在播放")}  {state.Title}  {FormatTime(state.Time)} / {FormatTime(state.Duration)}{suffix}";
+    }
+
+    private string FindLyricLine(double time)
+    {
+        if (_lyrics.Count == 0)
+            return "";
+
+        var lo = 0;
+        var hi = _lyrics.Count - 1;
+        while (lo < hi)
+        {
+            var mid = (lo + hi + 1) / 2;
+            if (_lyrics[mid].Start <= time)
+                lo = mid;
+            else
+                hi = mid - 1;
+        }
+
+        if (_lyrics[lo].Start > time)
+            return "";
+        var nextStart = lo + 1 < _lyrics.Count ? _lyrics[lo + 1].Start : double.PositiveInfinity;
+        return time < nextStart ? _lyrics[lo].Text : "";
+    }
+
+    private static string GetTrackKey(string url, string title)
+    {
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri))
+        {
+            var video = Regex.Match(url, @"BV[0-9A-Za-z]{10}", RegexOptions.IgnoreCase);
+            var page = uri.Query.TrimStart('?').Split('&')
+                .Select(part => part.Split('=', 2))
+                .FirstOrDefault(parts => parts.Length == 2 && parts[0] == "p")?[1] ?? "1";
+            if (video.Success)
+                return $"{video.Value}#{page}#{title}";
+        }
+        return "";
     }
 
     private void CoreWebView2_NewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
@@ -181,6 +308,7 @@ public partial class MainWindow : Window
     private sealed class PlaybackState
     {
         public string Title { get; set; } = "";
+        public string Url { get; set; } = "";
         public string Subtitle { get; set; } = "";
         public double Time { get; set; }
         public double Duration { get; set; }

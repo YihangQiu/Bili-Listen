@@ -98,6 +98,7 @@ internal static class PlaybackBridge
               if (video.volume === 0) video.volume = 0.5;
             }
             const state = {
+              url: location.href,
               title: document.title || 'B站',
               subtitle: getSubtitle(video),
               noVideo: !video,
