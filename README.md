@@ -14,25 +14,6 @@
 
 市面上的桌面歌词软件基本都是配合音乐 App 用的，在 B 站听歌、听讲座就用不上了。基于上述动机和需求，开发了这个软件：只要在软件自带的窗口里打开 B 站，字幕就会自动悬浮在屏幕下方，跟着播放滚动。
 
-## Windows 版（试用）
-
-Windows 客户端使用 WPF 和 Microsoft Edge WebView2 打开 B 站。目前是早期试用原型，只支持 Windows x64；功能和稳定性尚不及 macOS 版。
-
-### 首次安装
-
-1. 在本仓库的 **Releases** 页面找到最新的 Windows Preview，下载 `Bili-Listen-Windows-x64-full.zip`。如果尚未发布 Windows 完整安装包，请先查看本仓库 **Actions → Windows preview** 工作流；工作流 artifact 是更新包，不能用于首次安装。
-2. 将 ZIP 解压到一个固定文件夹（例如「下载」以外的位置），不要只运行 ZIP 里的文件。
-3. 运行 `BiliListen.Windows.exe`。首次启动需要安装 Microsoft Edge WebView2 Runtime；若系统提示安装，请按提示完成后重开程序。
-4. 在程序窗口里登录 B 站并播放视频。登录状态会保存在该 Windows 用户的 WebView2 数据目录中。
-
-### 更新
-
-1. 先完全退出 Bili-Listen。
-2. 在本仓库 Releases 的 Windows Preview 下载 `BiliListen.Windows.exe`；也可以从 **Actions → Windows preview → 最新成功运行**下载同名 artifact。
-3. 把它复制到首次安装时解压的完整程序文件夹，确认覆盖旧 EXE；不要单独运行更新包里的 EXE。其他运行文件和 B 站登录数据都会保留。
-
-Windows 试用版的限制和详细操作见 [Windows 试用说明](docs/WINDOWS-PREVIEW.md)。遇到问题时，请提供错误弹窗文字或 Windows「可靠性监视器」中的崩溃信息，并说明下载的是完整安装包还是 EXE 更新包。
-
 ## macOS 版
 
 macOS 客户端是目前功能较完整的版本，已在 Apple 芯片 Mac 上测试。
@@ -99,7 +80,28 @@ B 站会拦截从代理发出的请求。在菜单栏音符图标上点**右键*
 **我的数据安全吗？**
 macOS 客户端会在匹配字幕、读取视频信息时请求 B 站、网易云音乐、QQ 音乐和 LRCLIB 的接口；语音识别在本机完成，视频声音不会上传。Windows 试用版会访问 B 站与 LRCLIB，视频标题会作为歌词搜索词发送给 LRCLIB；它目前不提供本机语音识别。
 
-## macOS 源码构建（给开发者）
+## Windows 版（试用）
+
+Windows 客户端使用 WPF 和 Microsoft Edge WebView2 打开 B 站。目前是早期试用原型，只支持 Windows x64；功能和稳定性尚不及 macOS 版。
+
+### 首次安装
+
+1. 在本仓库的 **Releases** 页面找到最新的 Windows Preview，下载 `Bili-Listen-Windows-x64-full.zip`。如果尚未发布 Windows 完整安装包，请先查看本仓库 **Actions → Windows preview** 工作流；工作流 artifact 是更新包，不能用于首次安装。
+2. 将 ZIP 解压到一个固定文件夹（例如「下载」以外的位置），不要只运行 ZIP 里的文件。
+3. 运行 `BiliListen.Windows.exe`。首次启动需要安装 Microsoft Edge WebView2 Runtime；若系统提示安装，请按提示完成后重开程序。
+4. 在程序窗口里登录 B 站并播放视频。登录状态会保存在该 Windows 用户的 WebView2 数据目录中。
+
+### 更新
+
+1. 先完全退出 Bili-Listen。
+2. 在本仓库 Releases 的 Windows Preview 下载 `BiliListen.Windows.exe`；也可以从 **Actions → Windows preview → 最新成功运行**下载同名 artifact。
+3. 把它复制到首次安装时解压的完整程序文件夹，确认覆盖旧 EXE；不要单独运行更新包里的 EXE。其他运行文件和 B 站登录数据都会保留。
+
+Windows 试用版的限制和详细操作见 [Windows 试用说明](docs/WINDOWS-PREVIEW.md)。遇到问题时，请提供错误弹窗文字或 Windows「可靠性监视器」中的崩溃信息，并说明下载的是完整安装包还是 EXE 更新包。
+
+## 从源码构建（给开发者）
+
+### macOS
 
 macOS 客户端需要 macOS、Xcode 命令行工具、git 和 cmake：
 
@@ -118,6 +120,40 @@ WHISPER_REPO=<whisper.cpp 的镜像地址> ./build.sh --install
 ```
 
 架构说明、测试命令和注意事项见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
+
+### Windows
+
+构建需要 Windows x64 和 .NET 10 SDK；运行应用还需要 Microsoft Edge WebView2 Runtime。安装 .NET 10 SDK 后，在 PowerShell 中克隆仓库并进入项目目录：
+
+```powershell
+git clone https://github.com/YihangQiu/Bili-Listen.git
+cd Bili-Listen
+```
+
+运行歌词匹配测试：
+
+```powershell
+dotnet run --project windows/BiliListen.Windows.Tests/BiliListen.Windows.Tests.csproj --configuration Release
+```
+
+在开发环境直接运行：
+
+```powershell
+dotnet run --project windows/BiliListen.Windows/BiliListen.Windows.csproj
+```
+
+发布独立的 Windows x64 程序：
+
+```powershell
+dotnet publish windows/BiliListen.Windows/BiliListen.Windows.csproj `
+  --configuration Release `
+  --runtime win-x64 `
+  --self-contained true `
+  -p:PublishSingleFile=true `
+  --output publish
+```
+
+发布目录里除 EXE 外还包含运行所需的 WebView2/WPF 文件；分发或运行时请保留整个目录。Windows 版的试用功能和已知限制见 [Windows 试用说明](docs/WINDOWS-PREVIEW.md)。
 
 ## 参与完善
 
