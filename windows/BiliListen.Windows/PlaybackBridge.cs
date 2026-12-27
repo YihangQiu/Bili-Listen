@@ -21,14 +21,57 @@ internal static class PlaybackBridge
             )[0] || null;
           }
 
-          function getSubtitle() {
-            const nodes = document.querySelectorAll(
-              '.bpx-player-subtitle-panel-text, .bilibili-player-video-subtitle'
-            );
-            return Array.from(nodes)
-              .map(node => (node.innerText || node.textContent || '').trim())
-              .filter(Boolean)
-              .join('\n');
+          const knownSubtitleSelectors = [
+            '.bpx-player-subtitle-panel-text',
+            '.bpx-player-subtitle-text',
+            '.bpx-player-subtitle-item-text',
+            '.bpx-player-subtitle-current',
+            '.bilibili-player-video-subtitle',
+            "[class*='subtitle-position']",
+            "[class*='subtitle-item']",
+            "[class*='subtitle'][class*='text']",
+            "[class*='subtitle'][class*='content']"
+          ];
+
+          function getSubtitle(video) {
+            const player = video?.closest('.bpx-player-container, .bilibili-player') || document;
+            const videoRect = video?.getBoundingClientRect();
+            const selectors = [...knownSubtitleSelectors, '.bpx-player-subtitle-wrap'];
+            const elements = [];
+
+            for (const selector of selectors) {
+              elements.push(...player.querySelectorAll(selector));
+            }
+
+            if (!elements.length && video) {
+              elements.push(...player.querySelectorAll(
+                "[class*='subtitle'], [class*='caption'], [data-testid*='subtitle'], [data-testid*='caption']"
+              ));
+            }
+
+            for (const element of elements) {
+              if (element.closest(
+                '.bpx-player-control-bottom, .bpx-player-contextmenu, [class*="subtitle-setting"], [class*="subtitle-settings"]'
+              )) continue;
+
+              const style = getComputedStyle(element);
+              const rect = element.getBoundingClientRect();
+              if (style.display === 'none' || style.visibility === 'hidden' ||
+                  Number(style.opacity || 1) <= 0 || rect.width <= 0 || rect.height <= 0)
+                continue;
+
+              if (videoRect && (rect.bottom < videoRect.top + videoRect.height * 0.4 ||
+                  rect.top > videoRect.bottom || rect.right < videoRect.left || rect.left > videoRect.right))
+                continue;
+
+              const text = (element.innerText || element.textContent || '')
+                .replace(/\s+/g, ' ')
+                .trim();
+              if (text.length > 0 && text.length <= 240 && /[\p{L}\p{N}]/u.test(text))
+                return text;
+            }
+
+            return '';
           }
 
           let previous = '';
@@ -36,7 +79,7 @@ internal static class PlaybackBridge
             const video = getVideo();
             const state = {
               title: document.title || 'B站',
-              subtitle: getSubtitle(),
+              subtitle: getSubtitle(video),
               noVideo: !video,
               time: video?.currentTime || 0,
               duration: Number.isFinite(video?.duration) ? video.duration : 0,

@@ -26,6 +26,9 @@ public partial class MainWindow : Window
         {
             await Browser.EnsureCoreWebView2Async();
             Browser.CoreWebView2.WebMessageReceived += Browser_WebMessageReceived;
+            Browser.CoreWebView2.FrameCreated += CoreWebView2_FrameCreated;
+            Browser.CoreWebView2.NewWindowRequested += CoreWebView2_NewWindowRequested;
+            Browser.CoreWebView2.NavigationStarting += CoreWebView2_NavigationStarting;
             await Browser.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(PlaybackBridge.Source);
             _browserReady = true;
             StatusText.Text = "浏览器已就绪。若视频有 B 站字幕，请在播放器中开启字幕。";
@@ -38,11 +41,28 @@ public partial class MainWindow : Window
     }
 
     private void Browser_WebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+        => HandlePlaybackMessage(e.WebMessageAsJson);
+
+    private void CoreWebView2_FrameCreated(object? sender, CoreWebView2FrameCreatedEventArgs e)
+    {
+        AttachFrame(e.Frame);
+    }
+
+    private void AttachFrame(CoreWebView2Frame frame)
+    {
+        frame.WebMessageReceived += Frame_WebMessageReceived;
+        frame.FrameCreated += CoreWebView2_FrameCreated;
+    }
+
+    private void Frame_WebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+        => HandlePlaybackMessage(e.WebMessageAsJson);
+
+    private void HandlePlaybackMessage(string message)
     {
         try
         {
-            var state = JsonSerializer.Deserialize<PlaybackState>(e.WebMessageAsJson, JsonOptions);
-            if (state is null)
+            var state = JsonSerializer.Deserialize<PlaybackState>(message, JsonOptions);
+            if (state is null || state.NoVideo)
                 return;
 
             if (!string.IsNullOrWhiteSpace(state.Subtitle))
@@ -59,6 +79,22 @@ public partial class MainWindow : Window
         {
             StatusText.Text = "无法读取网页播放器状态。";
         }
+    }
+
+    private void CoreWebView2_NewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
+    {
+        if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            return;
+
+        e.Handled = true;
+        NavigateTo(uri.ToString());
+    }
+
+    private void CoreWebView2_NavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
+    {
+        _overlay.HideSubtitle();
+        AddressBox.Text = e.Uri;
     }
 
     private void NavigateButton_Click(object sender, RoutedEventArgs e) => NavigateTo(AddressBox.Text);
