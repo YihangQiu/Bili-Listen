@@ -1,0 +1,56 @@
+<Window x:Class="BiliListen.Windows.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        Title="B站桌面字幕（Windows 试用版）"
+        Width="1180"
+        Height="780"
+        MinWidth="760"
+        MinHeight="520"
+        WindowStartupLocation="CenterScreen"
+        Loaded="Window_Loaded">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Padding="8" Background="#FFF3F4F6">
+      <DockPanel LastChildFill="True">
+        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+          <Button x:Name="BackButton" Content="后退" Padding="12,5" Margin="0,0,6,0"
+                  Click="BackButton_Click" />
+          <Button Content="刷新" Padding="12,5" Margin="0,0,8,0"
+                  Click="ReloadButton_Click" />
+          <Button x:Name="MuteButton" Content="读取声音状态…" Padding="12,5" Margin="0,0,8,0"
+                  IsEnabled="False" Click="MuteButton_Click" />
+          <Button Content="字幕 -" Padding="10,5" Margin="0,0,4,0"
+                  Click="SmallerSubtitle_Click" />
+          <Button Content="字幕 +" Padding="10,5" Margin="0,0,4,0"
+                  Click="LargerSubtitle_Click" />
+          <Button x:Name="SubtitleColorButton" Content="字幕颜色" Padding="10,5" Margin="0,0,4,0"
+                  Click="SubtitleColor_Click" />
+          <Button x:Name="SubtitleBackgroundButton" Content="隐藏底色" Padding="10,5"
+                  Click="SubtitleBackground_Click" />
+          <Button x:Name="CompactModeButton" Content="小窗模式" Padding="10,5" Margin="4,0,0,0"
+                  Click="CompactMode_Click" />
+        </StackPanel>
+        <Button DockPanel.Dock="Right" Content="打开" Padding="14,5" Margin="8,0,0,0"
+                Click="NavigateButton_Click" />
+        <TextBox x:Name="AddressBox" VerticalContentAlignment="Center" Padding="8,5"
+                 Text="https://www.bilibili.com/" KeyDown="AddressBox_KeyDown" />
+      </DockPanel>
+    </Border>
+    <Border DockPanel.Dock="Bottom" Padding="8,5" Background="#FFF3F4F6">
+      <DockPanel LastChildFill="True">
+        <Button x:Name="CandidateSelectButton"
+                DockPanel.Dock="Right"
+                Content="选择歌词版本…"
+                Padding="12,4"
+                Margin="8,0,0,0"
+                Visibility="Collapsed"
+                Click="CandidateSelectButton_Click" />
+        <TextBlock x:Name="StatusText"
+                   Text="正在准备浏览器…"
+                   Foreground="#FF444444"
+                   VerticalAlignment="Center" />
+      </DockPanel>
+    </Border>
+    <wv2:WebView2 x:Name="Browser" />
+  </DockPanel>
+</Window>

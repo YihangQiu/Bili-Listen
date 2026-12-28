@@ -1,6 +1,8 @@
 # 构建产物
 build/
 dist/
+**/bin/
+**/obj/
 
 # 构建时自动下载的第三方源码（whisper.cpp）和本地的便携工具
 third_party/
